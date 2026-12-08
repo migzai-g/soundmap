@@ -1,4 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { AuthProvider, AuthScreen, ResetPassword, SetupNotice, signOut, useAuth } from './auth'
+import { configured } from './supabase'
+import { openStore, closeStore, currentUserId, retryLoad, useStoreMeta, legacyInfo, importLegacy, dismissLegacy, flush } from './store'
 import { Home, Search, Library, Want, AlbumPage, Discover } from './views'
 import { ArtistPage, TrackPage, ByAlbum } from './artist'
 import { History, Stats, Collections, CollectionPage } from './personal'
@@ -8,7 +11,7 @@ const useHash = () => {
   return h
 }
 const NAV: [string, string][] = [['/', 'início'], ['/search', 'buscar'], ['/library', 'biblioteca'], ['/collections', 'coleções'], ['/want', 'quero ouvir'], ['/history', 'histórico'], ['/stats', 'estatísticas'], ['/discover', 'descobrir']]
-export default function App() {
+function Shell() {
   const h = useHash()
   const [path, qs] = h.split('?')
   const params = new URLSearchParams(qs || '')
@@ -32,8 +35,65 @@ export default function App() {
       <header className="top">
         <a href="#/" className="logo">soundmap</a>
         <nav>{NAV.map(([p, l]) => <a key={p} href={'#' + p} className={path === p ? 'on' : ''}>{l}</a>)}</nav>
+        <Account />
       </header>
+      <LegacyBanner />
       <main>{page}</main>
     </>
   )
 }
+
+function Account() {
+  const { user } = useAuth()
+  const m = useStoreMeta()
+  const st = m.sync === 'error' || m.offline ? `sem sincronizar${m.pending ? ` (${m.pending})` : ''}` : m.sync === 'saving' ? 'salvando...' : 'salvo'
+  return (
+    <div className="account">
+      <span className={'sync' + (m.sync === 'error' || m.offline ? ' bad' : '')} role="status" aria-live="polite">{st}</span>
+      <span className="dim who" title={user?.email}>{user?.email}</span>
+      <button className="ghost" onClick={() => void signOut()}>sair</button>
+    </div>
+  )
+}
+
+function LegacyBanner() {
+  const { user } = useAuth()
+  const m = useStoreMeta()
+  const [n, setN] = useState(0)
+  const info = useMemo(() => (m.ready && !m.offline ? legacyInfo() : null), [m.ready, m.offline, user?.id, n])
+  if (!info) return null
+  const parts = [`${info.albums} ${info.albums === 1 ? 'álbum' : 'álbuns'}`, info.collections ? `${info.collections} ${info.collections === 1 ? 'coleção' : 'coleções'}` : ''].filter(Boolean).join(' e ')
+  return (
+    <div className="banner" role="region" aria-label="Dados antigos">
+      <span>Encontramos {parts} salvos neste navegador antes das contas. Importar para a conta <b>{user?.email}</b>?</span>
+      <span className="acts">
+        <button className="on" onClick={() => { const r = importLegacy(); if (r) alert(`${r.albums} álbuns${r.collections ? ` e ${r.collections} coleções` : ''} importados para a sua conta. Os dados antigos continuam neste navegador como backup.`); setN(x => x + 1) }}>importar</button>
+        <button className="ghost" onClick={() => { dismissLegacy(); setN(x => x + 1) }}>agora não</button>
+      </span>
+    </div>
+  )
+}
+
+// Libera o app só com sessão ativa e a biblioteca da conta carregada.
+function Gate() {
+  const { phase, user } = useAuth()
+  const m = useStoreMeta()
+  const id = user?.id
+  useEffect(() => {
+    if (phase !== 'in' || !id) return
+    openStore(id)
+    return () => {
+      // Sessão encerrada ou trocada: só apaga a cópia local se tudo já estiver no servidor.
+      if (currentUserId() !== id) return
+      void flush().then(left => { if (currentUserId() === id) closeStore(left === 0) }) // não fecha a conta que acabou de entrar
+    }
+  }, [phase, id])
+  if (!configured) return <SetupNotice />
+  if (phase === 'loading') return <p className="dim center">Carregando...</p>
+  if (phase === 'recovery') return <ResetPassword />
+  if (phase === 'out') return <AuthScreen />
+  if (m.loadError) return <div className="auth"><h1>Não foi possível carregar</h1><p className="err">{m.loadError}</p><button onClick={retryLoad}>tentar de novo</button> <button className="ghost" onClick={() => void signOut()}>sair</button></div>
+  if (!m.ready) return <p className="dim center">Carregando sua biblioteca...</p>
+  return <Shell />
+}
+export default function App() { return <AuthProvider><Gate /></AuthProvider> }

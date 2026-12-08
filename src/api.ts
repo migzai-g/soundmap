@@ -1,4 +1,5 @@
 import type { Track } from './store'
+import { getUid } from './session'
 const MB = 'https://musicbrainz.org/ws/2'
 const TTL = 7 * 864e5
 let last = 0
@@ -233,11 +234,13 @@ const SIM_ALGO = 'session_based_days_7500_session_300_contribution_5_threshold_1
 export interface Artist { mbid: string; name: string; score?: number }
 // Os endpoints de popularidade passaram a exigir o token (gratuito) de uma conta ListenBrainz.
 // O token fica só neste navegador, fora do backup, e só é enviado para api.listenbrainz.org.
-const TKEY = 'soundmap:lb-token'
-export const lbToken = () => { try { return localStorage.getItem(TKEY) || '' } catch { return '' } }
+// O token é guardado por conta neste navegador (contas diferentes no mesmo navegador não compartilham o token).
+const tkey = () => `soundmap:lb-token:${getUid()}`
+export const lbToken = () => { try { return getUid() ? localStorage.getItem(tkey()) || '' : '' } catch { return '' } }
 export function setLbToken(t: string) {
   try {
-    if (t.trim()) localStorage.setItem(TKEY, t.trim()); else localStorage.removeItem(TKEY)
+    if (!getUid()) return
+    if (t.trim()) localStorage.setItem(tkey(), t.trim()); else localStorage.removeItem(tkey())
     // descarta listas montadas sem popularidade
     Object.keys(localStorage).filter(k => /^soundmap:cache:(ta|tr|ga):/.test(k)).forEach(k => localStorage.removeItem(k))
   } catch { /* sem armazenamento */ }
