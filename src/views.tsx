@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { search, details, fmt, listenLinks, type Hit, type Details } from './api'
+import { search, searchCached, details, prefetchDetails, normQuery, isAbort, fmt, listenLinks, type Hit, type Details } from './api'
 import { related, similarAlbums, byGenre, outsideComfort, profile, knownFilter, pick, type Rec, type Related, type Group } from './recommend'
 import { useAlbums, add, find, setStatus, patch, remove, move, renameTag, cleanTag, exportJson, importJson, type Status, type Album } from './store'
 import { Cover, Meta, Grid, LABEL, fmtDate, artistHref } from './ui'
@@ -59,31 +59,56 @@ export function HitGrid({ hits }: { hits: (Hit & { why?: string })[] }) {
         <a href={'#/album/' + h.mbid} aria-label={h.title}><Cover {...h} /></a><Meta a={h} />
         {h.why && <span className="why">{h.why}</span>}
         {own ? <span className="tag">{LABEL[own.status]}</span> : busy === h.mbid ? <span className="dim">importando...</span> :
-          <div className="acts"><button onClick={() => addHit(h, 'want')}>quero ouvir</button><button onClick={() => addHit(h, 'listened')}>já ouvi</button></div>}
+          <div className="acts" onPointerEnter={e => { const x = prefetchDetails(h.mbid); e.currentTarget.addEventListener('pointerleave', x, { once: true }) }}
+            onFocus={e => { const x = prefetchDetails(h.mbid); e.currentTarget.addEventListener('focusout', x, { once: true }) }}><button onClick={() => addHit(h, 'want')}>quero ouvir</button><button onClick={() => addHit(h, 'listened')}>já ouvi</button></div>}
       </div>
     )
   })}</div>
 }
 
+const MIN_Q = 2, DEBOUNCE = 400
+// Busca ao digitar: espera o usuário parar (DEBOUNCE), cancela a consulta anterior que ainda estava na fila e atualiza o
+// endereço sem criar entradas no histórico. Enter busca na hora. Resultados já em cache aparecem sem esperar.
 export function Search({ q }: { q: string }) {
+  const [v, setV] = useState(q)
+  const [cur, setCur] = useState(normQuery(q))
   const [hits, setHits] = useState<Hit[] | null>(null)
   const [err, setErr] = useState('')
+  function commit(text: string) {
+    const n = normQuery(text)
+    setCur(n)
+    const url = '#/search' + (n ? '?q=' + encodeURIComponent(n) : '')
+    if (location.hash !== url) { history.replaceState(history.state, '', url); dispatchEvent(new Event('hashchange')) }
+  }
+  useEffect(() => { if (normQuery(q) !== cur) { setV(q); setCur(normQuery(q)) } }, [q]) // navegação externa para outra busca
   useEffect(() => {
-    if (!q) return
-    let live = true
-    setHits(null); setErr('')
-    search(q).then(r => live && setHits(r)).catch(e => live && setErr(e.message))
-    return () => { live = false }
-  }, [q])
+    if (normQuery(v) === cur) return
+    const t = setTimeout(() => commit(v), DEBOUNCE)
+    return () => clearTimeout(t)
+  }, [v])
+  useEffect(() => {
+    setErr('')
+    if (cur.length < MIN_Q) { setHits(null); return }
+    const c = searchCached(cur)
+    if (c) { setHits(c); return }
+    setHits(null)
+    const ac = new AbortController()
+    search(cur, ac.signal).then(r => !ac.signal.aborted && setHits(r), e => { if (!ac.signal.aborted && !isAbort(e)) setErr(e.message) })
+    return () => ac.abort()
+  }, [cur])
+  const waiting = normQuery(v) !== cur && normQuery(v).length >= MIN_Q
   return (
     <>
-      <SearchBox initial={q} />
-      {!q && <p className="empty">Digite o nome de um álbum ou artista.</p>}
-      {q && <ArtistMatches q={q} />}
-      {q && !hits && !err && <p className="dim">Buscando no MusicBrainz...</p>}
+      <form className="sbox" role="search" onSubmit={e => { e.preventDefault(); commit(v) }}>
+        <input value={v} onChange={e => setV(e.target.value)} placeholder="álbum ou artista" aria-label="Buscar álbum ou artista" autoFocus={!q} type="search" />
+        <button>buscar</button>
+      </form>
+      {cur.length < MIN_Q && <p className="empty">{v.trim() ? `Digite pelo menos ${MIN_Q} letras.` : 'Digite o nome de um álbum ou artista.'}</p>}
+      {cur.length >= MIN_Q && <ArtistMatches q={cur} />}
+      {cur.length >= MIN_Q && !hits && !err && <p className="dim">Buscando no MusicBrainz...</p>}
       {err && <p className="err">{err}</p>}
-      {hits && !hits.length && <p className="empty">Nenhum álbum encontrado para "{q}".</p>}
-      {hits && <HitGrid hits={hits} />}
+      {hits && !hits.length && <p className="empty">Nenhum álbum encontrado para "{cur}".</p>}
+      {hits && <div className={waiting ? 'stale' : ''}><HitGrid hits={hits} /></div>}
     </>
   )
 }
@@ -214,7 +239,7 @@ export function AlbumPage({ mbid }: { mbid: string }) {
     || (d?.tracks.find(x => x.n === t.n && x.title === t.title) || d?.tracks.find(x => x.title === t.title))?.id
   return (
     <article className="album">
-      <Cover mbid={mbid} title={a.title} artist={a.artist} />
+      <Cover mbid={mbid} title={a.title} artist={a.artist} size={500} />
       <div className="ainfo">
         <h1>{a.title}</h1>
         <p className="artist"><Credits rg={mbid} fallback={a.artist} /></p>

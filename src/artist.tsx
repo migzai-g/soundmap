@@ -1,7 +1,7 @@
 import { useEffect, useState, type DependencyList } from 'react'
 import { similarArtists, genreAlbums, listenLinks, fmt, lbToken, setLbToken, NEEDS_TOKEN } from './api'
 import {
-  albumCredits, searchArtists, artistInfo, artistMedia, discography, topTracks, trackInfo, lyricsLinks, KINDS,
+  albumCredits, searchArtists, artistInfo, type ArtistHit, artistMedia, discography, topTracks, trackInfo, lyricsLinks, KINDS,
   type Release, type Link, type Credit,
 } from './info'
 import { similarAlbums, knownFilter, pick, nameKeys, type Rec } from './recommend'
@@ -68,7 +68,14 @@ export function ByAlbum({ rg }: { rg: string }) {
 }
 
 export function ArtistMatches({ q }: { q: string }) {
-  const s = useLoad(() => searchArtists(q), [q])
+  const [data, setData] = useState<ArtistHit[] | null>(null)
+  useEffect(() => {
+    setData(null)
+    const ac = new AbortController()
+    searchArtists(q, ac.signal).then(d => !ac.signal.aborted && setData(d), () => { /* artistas são um complemento: falha não atrapalha a busca de álbuns */ })
+    return () => ac.abort()
+  }, [q])
+  const s = { data }
   if (!s.data?.length) return null
   return <><h2>Artistas</h2><ul className="rel">{s.data.map(a =>
     <li key={a.mbid}><a href={artistHref(a.mbid, a.name)}>{a.name}<span>{a.note}</span></a></li>)}</ul><h2>Álbuns</h2></>
