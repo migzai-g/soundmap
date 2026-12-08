@@ -108,3 +108,14 @@ textarea:focus{border-color:var(--ac);outline:none}
 .ok{color:var(--ac)}
 .banner{display:flex;gap:14px;justify-content:space-between;align-items:center;flex-wrap:wrap;max-width:1080px;margin:0 auto 22px;padding:10px 20px;background:var(--surf);border-left:2px solid var(--ac)}
 .stale{opacity:.55;transition:opacity .15s}
+.pf{display:grid;grid-template-columns:minmax(140px,200px) 1fr;gap:36px;align-items:start;margin-top:22px;max-width:760px}
+.pf-avatar{display:flex;flex-direction:column;gap:10px}.pf-avatar .photo span{font-size:72px}
+.pf form{display:flex;flex-direction:column;gap:14px;max-width:520px}
+.pf form>label{display:flex;flex-direction:column;gap:4px;color:var(--dim);font-size:12px}
+.pf form input:not([type=checkbox]):not([type=radio]){font-size:16px;padding:8px 10px;color:var(--tx)}
+.pf label.chk{flex-direction:row;color:var(--tx);font-size:13px}
+.pf fieldset{border:1px solid var(--surf);padding:8px 14px 12px;margin:0;display:flex;flex-direction:column;gap:2px}
+.pf legend{color:var(--dim);font-size:12px;padding:0 6px}
+.pf .small{font-size:12px}
+@media(max-width:700px){.pf{grid-template-columns:1fr;gap:22px}.pf .photo{max-width:200px}}
+

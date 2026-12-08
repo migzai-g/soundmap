@@ -10,6 +10,7 @@ Biblioteca pessoal de discos e exploração musical no navegador, feita com Reac
 - Histórico e estatísticas das audições
 - Recomendações a partir da sua biblioteca
 - Páginas de artista (biografia, discografia, artistas semelhantes) e de música
+- Perfil: username, nome, bio, foto e controle de quem vê a biblioteca (só eu, só amigos ou qualquer usuário logado)
 
 ## Como rodar
 

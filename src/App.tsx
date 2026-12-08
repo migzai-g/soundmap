@@ -5,6 +5,7 @@ import { openStore, closeStore, currentUserId, retryLoad, useStoreMeta, legacyIn
 import { Home, Search, Library, Want, AlbumPage, Discover } from './views'
 import { ArtistPage, TrackPage, ByAlbum } from './artist'
 import { History, Stats, Collections, CollectionPage } from './personal'
+import { Profile } from './profile'
 const useHash = () => {
   const [h, setH] = useState(location.hash.slice(1) || '/')
   useEffect(() => {
@@ -34,6 +35,7 @@ function Shell() {
   else if (path === '/stats') page = <Stats />
   else if (path === '/library') page = <Library tag={params.get('tag') || ''} />
   else if (path === '/want') page = <Want />
+  else if (path === '/profile') page = <Profile />
   else page = <Home />
   return (
     <>
@@ -56,6 +58,7 @@ function Account() {
     <div className="account">
       <span className={'sync' + (m.sync === 'error' || m.offline ? ' bad' : '')} role="status" aria-live="polite">{st}</span>
       <span className="dim who" title={user?.email}>{user?.email}</span>
+      <a href="#/profile" className="u">perfil</a>
       <button className="ghost" onClick={() => void signOut()}>sair</button>
     </div>
   )
