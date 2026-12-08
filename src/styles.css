@@ -107,3 +107,4 @@ textarea:focus{border-color:var(--ac);outline:none}
 .auth code{color:var(--tx)}
 .ok{color:var(--ac)}
 .banner{display:flex;gap:14px;justify-content:space-between;align-items:center;flex-wrap:wrap;max-width:1080px;margin:0 auto 22px;padding:10px 20px;background:var(--surf);border-left:2px solid var(--ac)}
+.stale{opacity:.55;transition:opacity .15s}

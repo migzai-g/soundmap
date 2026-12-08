@@ -1,5 +1,5 @@
 // Dados das páginas de artista e faixa. MusicBrainz e ListenBrainz (api.ts), Wikidata, Wikipédia e Wikimedia Commons.
-import { mb, cached, lbJson, type Hit } from './api'
+import { mb, mbQuery, normQuery, retryAbort, cached, lbJson, type Hit } from './api'
 
 export interface Credit { mbid: string; name: string; join: string }
 const credits = (list: any[] = []): Credit[] => list.filter(c => c.artist?.id).map(c => ({ mbid: c.artist.id, name: c.name, join: c.joinphrase || '' }))
@@ -10,8 +10,10 @@ export const albumCredits = (rg: string) => cached<Credit[]>('cr:' + rg, async (
   credits((await mb(`/release-group/${rg}?inc=artist-credits`))['artist-credit']))
 
 export interface ArtistHit { mbid: string; name: string; note: string }
-export const searchArtists = (q: string) => cached<ArtistHit[]>('sar:' + q.toLowerCase(), async () => {
-  const j = await mb(`/artist?query=${encodeURIComponent(q)}&limit=6`)
+export const searchArtists = (q: string, signal?: AbortSignal) => retryAbort(() => searchArtistsOnce(q, signal), signal)
+const searchArtistsOnce = (q: string, signal?: AbortSignal) => cached<ArtistHit[]>('sar:' + normQuery(q).toLowerCase(), async () => {
+  // prioridade média: a lista de álbuns (a busca principal) passa na frente
+  const j = await mbQuery(x => `/artist?query=${encodeURIComponent(x)}&limit=6`, normQuery(q), { prio: 'mid', signal })
   return (j.artists || []).filter((a: any) => a.score >= 70)
     .map((a: any) => ({ mbid: a.id, name: a.name, note: a.disambiguation || a.area?.name || '' }))
 })

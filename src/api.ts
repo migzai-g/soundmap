@@ -3,47 +3,102 @@ import { getUid } from './session'
 const MB = 'https://musicbrainz.org/ws/2'
 const TTL = 7 * 864e5
 let last = 0
-interface Job { fn: () => Promise<unknown>; res: (v: any) => void; rej: (e: unknown) => void }
-const hi: Job[] = [], lo: Job[] = []
+export type Prio = 'hi' | 'mid' | 'lo'
+interface Job { fn: () => Promise<unknown>; res: (v: any) => void; rej: (e: unknown) => void; signal?: AbortSignal }
+const hi: Job[] = [], mid: Job[] = [], lo: Job[] = []
 let pumping = false
+const aborted = () => Object.assign(new Error('Busca cancelada.'), { name: 'AbortError' })
+export const isAbort = (e: unknown) => (e as Error)?.name === 'AbortError'
 // MusicBrainz permite 1 requisição por segundo: serializa todas as chamadas.
-// Buscas e detalhes (alta prioridade) sempre passam na frente das capas (baixa prioridade). O próximo job é escolhido
+// Prioridades: buscas e detalhes da tela (hi) > buscas secundárias, como artistas (mid) > capas (lo). O próximo job é escolhido
 // depois da espera, então uma busca feita durante ela não fica atrás de uma capa. Entre as capas, a mais recente
-// (a que acabou de aparecer na tela) vai primeiro.
-function throttled<T>(fn: () => Promise<T>, low = false): Promise<T> {
-  return new Promise<T>((res, rej) => { (low ? lo : hi).push({ fn, res, rej }); void pump() })
+// (a que acabou de aparecer na tela) vai primeiro. Job cancelado (signal) sai da fila sem gastar a espera.
+function throttled<T>(fn: () => Promise<T>, prio: Prio = 'hi', signal?: AbortSignal): Promise<T> {
+  if (signal?.aborted) return Promise.reject(aborted())
+  return new Promise<T>((res, rej) => { (prio === 'hi' ? hi : prio === 'mid' ? mid : lo).push({ fn, res, rej, signal }); void pump() })
 }
 async function pump() {
   if (pumping) return
   pumping = true
-  while (hi.length || lo.length) {
-    const w = last + 1100 - Date.now()
-    if (w > 0) await new Promise(r => setTimeout(r, w))
-    const j = hi.shift() || lo.pop()
+  while (hi.length || mid.length || lo.length) {
+    // sempre cede um instante: pedidos feitos na mesma renderização entram na fila antes de um deles ser escolhido por prioridade
+    await new Promise(r => setTimeout(r, Math.max(0, last + 1100 - Date.now())))
+    const j = hi.shift() || mid.shift() || lo.pop()
     if (!j) break
+    if (j.signal?.aborted) { j.rej(aborted()); continue }
     last = Date.now()
     try { j.res(await j.fn()) } catch (e) { j.rej(e) }
   }
   pumping = false
 }
+export class MbError extends Error { constructor(msg: string, readonly status: number) { super(msg) } }
 // Em 503/429 (limite de consultas) espera e tenta de novo até 3 vezes; a espera trava a fila inteira de propósito.
-export const mb = (path: string, low = false) => throttled(async () => {
-  for (let i = 0; ; i++) {
-    const r = await fetch(`${MB}${path}${path.includes('?') ? '&' : '?'}fmt=json`)
-    if ((r.status === 503 || r.status === 429) && i < 3) {
-      await new Promise(f => setTimeout(f, Math.max((Number(r.headers.get('retry-after')) || 0) * 1000, 4000 * (i + 1))))
-      last = Date.now()
-      continue
+export interface MbOpts { prio?: Prio; signal?: AbortSignal }
+export const mb = (path: string, o: boolean | MbOpts = false) => {
+  const { prio = 'hi', signal } = typeof o === 'boolean' ? { prio: (o ? 'lo' : 'hi') as Prio } : o
+  return throttled(async () => {
+    for (let i = 0; ; i++) {
+      const r = await fetch(`${MB}${path}${path.includes('?') ? '&' : '?'}fmt=json`, { signal })
+      if ((r.status === 503 || r.status === 429) && i < 3) {
+        await new Promise(f => setTimeout(f, Math.max((Number(r.headers.get('retry-after')) || 0) * 1000, 4000 * (i + 1))))
+        last = Date.now()
+        continue
+      }
+      if (!r.ok) throw new MbError(r.status === 503 || r.status === 429 ? 'MusicBrainz limitou as consultas. Aguarde um minuto e tente de novo.' : `MusicBrainz respondeu ${r.status}`, r.status)
+      return r.json()
     }
-    if (!r.ok) throw new Error(r.status === 503 || r.status === 429 ? 'MusicBrainz limitou as consultas. Aguarde um minuto e tente de novo.' : `MusicBrainz respondeu ${r.status}`)
-    return r.json()
+  }, prio, signal)
+}
+// Texto digitado vira consulta: espaços normalizados. Se o MusicBrainz recusar a sintaxe (400, ex.: "AC/DC", "what?"),
+// repete uma vez com os caracteres especiais do Lucene escapados, tratando tudo como texto comum.
+export const normQuery = (q: string) => q.trim().replace(/\s+/g, ' ')
+const escapeLucene = (q: string) => q.replace(/(&&|\|\||[+\-!(){}[\]^"~*?:\\/])/g, '\\$1')
+export async function mbQuery(build: (q: string) => string, q: string, o: MbOpts) {
+  try { return await mb(build(q), o) } catch (e) {
+    if (e instanceof MbError && e.status === 400 && escapeLucene(q) !== q) return mb(build(escapeLucene(q)), o)
+    throw e
   }
-}, low)
+}
+// Cache de consultas públicas (MusicBrainz etc.): memória na frente do localStorage, para não reler/reinterpretar o JSON a cada uso.
+const PFX = 'soundmap:cache:'
+const memo = new Map<string, { t: number; v: unknown }>()
 const peek = <T>(key: string): T | undefined => {
-  try { const c = JSON.parse(localStorage.getItem('soundmap:cache:' + key) || 'null'); if (c && Date.now() - c.t < TTL) return c.v as T } catch { /* ignora */ }
+  let c = memo.get(key)
+  if (!c) {
+    try { const j = JSON.parse(localStorage.getItem(PFX + key) || 'null'); if (j && typeof j.t === 'number') { c = j; memo.set(key, j) } } catch { /* ignora */ }
+  }
+  if (c && Date.now() - c.t < TTL) return c.v as T
   return undefined
 }
-const put = (key: string, v: unknown) => { try { localStorage.setItem('soundmap:cache:' + key, JSON.stringify({ t: Date.now(), v })) } catch { /* cache cheio: segue sem */ } }
+const put = (key: string, v: unknown) => {
+  const c = { t: Date.now(), v }
+  memo.set(key, c)
+  try { localStorage.setItem(PFX + key, JSON.stringify(c)) } catch { /* cache cheio: segue só com a memória */ }
+}
+// O cache não pode crescer sem limite: ele divide a cota do navegador (~5 MB) com a cópia local da biblioteca.
+// Uma vez por abertura, descarta o vencido e, passando do orçamento, os mais antigos.
+const BUDGET = 1_500_000 // caracteres
+export function pruneCache(budget = BUDGET) {
+  try {
+    const items: { k: string; t: number; n: number }[] = []
+    let total = 0
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i)
+      if (!k?.startsWith(PFX)) continue
+      const raw = localStorage.getItem(k) || ''
+      let t = 0
+      try { t = JSON.parse(raw).t || 0 } catch { /* entrada corrompida: t = 0, será a primeira a sair */ }
+      items.push({ k, t, n: raw.length }); total += raw.length
+    }
+    items.sort((a, b) => a.t - b.t)
+    const dead = Date.now() - 30 * 864e5
+    for (const it of items) {
+      if (it.t >= dead && total <= budget) break
+      localStorage.removeItem(it.k); memo.delete(it.k.slice(PFX.length)); mem.delete(it.k.slice(PFX.length + 2)); total -= it.n
+    }
+  } catch { /* sem armazenamento */ }
+}
+if (typeof setTimeout !== 'undefined') setTimeout(() => pruneCache(), 4000)
 const pending = new Map<string, Promise<unknown>>()
 export function cached<T>(key: string, fn: () => Promise<T>): Promise<T> {
   const c = peek<T>(key)
@@ -62,7 +117,10 @@ const toHit = (g: any): Hit => ({
 
 // ---------- Capas (Cover Art Archive) ----------
 const CAA = 'https://coverartarchive.org'
-export const coverUrl = (mbid: string) => `${CAA}/release-group/${mbid}/front-500`
+export const coverUrl = (mbid: string, size: 250 | 500 = 500) => `${CAA}/release-group/${mbid}/front-${size}`
+// Mesma imagem em outro tamanho (as grades usam 250: bem menos bytes). URLs que não seguem o padrão ficam como estão.
+export const sizedCover = (url: string, size: 250 | 500) =>
+  url.replace(/\/front-(?:250|500)$/, `/front-${size}`).replace(/-(?:250|500|1200)\.(jpe?g|png)$/i, `-${size}.$1`)
 const SIZES = ['front-500', 'front-250', 'front'] // usado só se o JSON do Cover Art Archive não puder ser lido pelo navegador
 const FOUND = 30 * 864e5, MISS = 864e5 // capa encontrada fica 30 dias; "sem capa" só 1 dia (pode ter sido falha do serviço)
 const ckey = (mbid: string) => 'soundmap:cache:c:' + mbid
@@ -194,8 +252,16 @@ export function findCover(mbid: string) {
   let freed = false
   return { promise: p, release: () => { if (!freed) { freed = true; wants.set(mbid, Math.max(0, (wants.get(mbid) || 1) - 1)) } } }
 }
-export const search = (q: string) => cached<Hit[]>('s:' + q.toLowerCase(), async () => {
-  const j = await mb(`/release-group?query=${encodeURIComponent(`(${q}) AND primarytype:album`)}&limit=30`)
+const skey = (q: string) => 's:' + normQuery(q).toLowerCase()
+// Resultado já em cache (síncrono), para mostrar na hora sem esperar a fila.
+export const searchCached = (q: string) => peek<Hit[]>(skey(q))
+// Se a promessa compartilhada foi cancelada por outro consumidor (busca digitada e apagada), quem ainda a quer tenta de novo.
+export async function retryAbort<T>(fn: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  try { return await fn() } catch (e) { if (isAbort(e) && !signal?.aborted) return fn(); throw e }
+}
+export const search = (q: string, signal?: AbortSignal) => retryAbort(() => searchOnce(q, signal), signal)
+const searchOnce = (q: string, signal?: AbortSignal) => cached<Hit[]>(skey(q), async () => {
+  const j = await mbQuery(x => `/release-group?query=${encodeURIComponent(`(${x}) AND primarytype:album`)}&limit=30`, normQuery(q), { signal })
   return (j['release-groups'] || []).map(toHit)
 })
 export const details = (mbid: string) => cached<Details>('d2:' + mbid, async () => {
@@ -216,6 +282,13 @@ export const details = (mbid: string) => cached<Details>('d2:' + mbid, async () 
     tracks,
   }
 })
+// Pré-carrega os detalhes (gêneros e faixas) quando o mouse/foco para sobre os botões de adicionar: o clique já encontra tudo pronto.
+// Usa o mesmo cache e a mesma promessa de details(), então não gera requisição extra.
+export function prefetchDetails(mbid: string) {
+  if (peek<Details>('d2:' + mbid)) return () => {}
+  const t = setTimeout(() => { details(mbid).catch(() => { /* o clique tenta de novo */ }) }, 300)
+  return () => clearTimeout(t)
+}
 export const fmt = (ms?: number) => { if (!ms) return ''; const s = Math.round(ms / 1e3); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` }
 export const listenLinks = (title: string, artist: string, kind: 'a' | 't' = 'a') => {
   const q = encodeURIComponent(`${artist} ${title}`)

@@ -1,17 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
-import { coverUrl, cachedCover, findCover } from './api'
+import { coverUrl, cachedCover, findCover, sizedCover } from './api'
 import { useAlbums, type Album, type Status } from './store'
 
 export const LABEL: Record<Status, string> = { want: 'quero ouvir', listening: 'ouvindo', listened: 'ouvido' }
 export const fmtDate = (d: string) => d.split('-').reverse().join('/')
 
-export function Cover(p: { mbid: string; title: string; artist: string }) {
-  return <CoverImg key={p.mbid} {...p} />
+// size: 250 nas grades (bem mais leve), 500 na página do álbum.
+export function Cover(p: { mbid: string; title: string; artist: string; size?: 250 | 500 }) {
+  return <CoverImg key={p.mbid + (p.size || 250)} {...p} size={p.size || 250} />
 }
 // 1) capa do release group (ou a que já deu certo antes, vinda do cache); 2) se falhar, busca de outra capa, só enquanto
 // o componente está visível; 3) texto.
-function CoverImg({ mbid, title, artist }: { mbid: string; title: string; artist: string }) {
-  const [src, setSrc] = useState<string | null>(() => { const c = cachedCover(mbid); return c === undefined ? coverUrl(mbid) : c })
+function CoverImg({ mbid, title, artist, size }: { mbid: string; title: string; artist: string; size: 250 | 500 }) {
+  const full = useRef<string | null>(null) // URL no tamanho original, para tentar se a miniatura falhar
+  const pick = (u: string | null) => { full.current = u; return u && size === 250 ? sizedCover(u, 250) : u }
+  const [src, setSrc] = useState<string | null>(() => { const c = cachedCover(mbid); return pick(c === undefined ? coverUrl(mbid) : c) })
   const [searching, setSearching] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const [visible, setVisible] = useState(typeof IntersectionObserver === 'undefined')
@@ -27,10 +30,12 @@ function CoverImg({ mbid, title, artist }: { mbid: string; title: string; artist
     if (!searching || !visible) return
     const h = findCover(mbid)
     let live = true
-    h.promise.then(u => { if (live && u !== undefined) { searched.current = true; setSearching(false); setLoaded(false); setSrc(u) } })
+    h.promise.then(u => { if (live && u !== undefined) { searched.current = true; setSearching(false); setLoaded(false); setSrc(pick(u)) } })
     return () => { live = false; h.release() }
   }, [searching, visible, mbid])
   function failed() {
+    // miniatura que falhou: tenta o tamanho original antes de procurar outra capa
+    if (full.current && src !== full.current) { const f = full.current; setLoaded(false); setSrc(f); return }
     setSrc(null)
     if (!searched.current) setSearching(true)
   }

@@ -7,7 +7,12 @@ import { ArtistPage, TrackPage, ByAlbum } from './artist'
 import { History, Stats, Collections, CollectionPage } from './personal'
 const useHash = () => {
   const [h, setH] = useState(location.hash.slice(1) || '/')
-  useEffect(() => { const f = () => { setH(location.hash.slice(1) || '/'); scrollTo(0, 0) }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f) }, [])
+  useEffect(() => {
+    let prev = (location.hash.slice(1) || '/').split('?')[0]
+    // só volta ao topo ao mudar de página; trocar o texto da busca (mesma página) não mexe na rolagem
+    const f = () => { const n = location.hash.slice(1) || '/'; setH(n); if (n.split('?')[0] !== prev) scrollTo(0, 0); prev = n.split('?')[0] }
+    addEventListener('hashchange', f); return () => removeEventListener('hashchange', f)
+  }, [])
   return h
 }
 const NAV: [string, string][] = [['/', 'início'], ['/search', 'buscar'], ['/library', 'biblioteca'], ['/collections', 'coleções'], ['/want', 'quero ouvir'], ['/history', 'histórico'], ['/stats', 'estatísticas'], ['/discover', 'descobrir']]
@@ -22,7 +27,7 @@ function Shell() {
   else if (path.startsWith('/track/')) page = <TrackPage key={h} mbid={path.slice(7)} rg={params.get('rg') || ''} />
   else if (path.startsWith('/by/')) page = <ByAlbum key={path} rg={path.slice(4)} />
   else if (path === '/discover') page = <Discover />
-  else if (path === '/search') page = <Search key={q} q={q} />
+  else if (path === '/search') page = <Search q={q} />
   else if (path.startsWith('/collection/')) page = <CollectionPage key={path} id={path.slice(12)} />
   else if (path === '/collections') page = <Collections />
   else if (path === '/history') page = <History />
