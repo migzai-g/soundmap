@@ -7,6 +7,7 @@ import { ArtistPage, TrackPage, ByAlbum } from './artist'
 import { History, Stats, Collections, CollectionPage } from './personal'
 import { Profile } from './profile'
 import { Friends } from './friends'
+import { UserPage } from './userpage'
 const useHash = () => {
   const [h, setH] = useState(location.hash.slice(1) || '/')
   useEffect(() => {
@@ -38,6 +39,7 @@ function Shell() {
   else if (path === '/want') page = <Want />
   else if (path === '/profile') page = <Profile />
   else if (path === '/friends') page = <Friends />
+  else if (path.startsWith('/u/')) page = <UserPage key={path} username={decodeURIComponent(path.slice(3))} />
   else page = <Home />
   return (
     <>

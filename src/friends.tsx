@@ -23,7 +23,7 @@ function Person({ w, note, children }: { w?: Who; note?: string; children?: Reac
     <li>
       <div className="pav">{url ? <img src={url} alt="" /> : <span aria-hidden="true">{name.charAt(0).toUpperCase()}</span>}</div>
       <div className="qinfo">
-        <b>{name}</b>
+        <b>{w ? <a href={'#/u/' + w.username}>{name}</a> : name}</b>
         <span className="dim">{w ? '@' + w.username : 'perfil privado'}{note ? ` · ${note}` : ''}</span>
       </div>
       <span className="acts">{children}</span>
