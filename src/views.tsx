@@ -33,7 +33,7 @@ export function Home() {
       <h2>Adicionados recentemente</h2>
       {recent.length ? <Grid list={recent} /> : <p className="empty">Biblioteca vazia. Busque um álbum acima para começar.</p>}
       <footer className="foot">
-        <span className="dim">Dados salvos neste navegador.</span>
+        <span className="dim">Dados salvos na sua conta.</span>
         <button className="ghost" onClick={exportJson}>exportar backup</button>
         <label className="ghost">importar backup<input type="file" accept="application/json" hidden onChange={e => { const f = e.target.files?.[0]; if (f) importJson(f); e.target.value = '' }} /></label>
       </footer>
