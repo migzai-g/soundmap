@@ -11,6 +11,7 @@ import { Feed } from './feed'
 import { UserPage } from './userpage'
 import { PublicPage } from './publicpage'
 import { ImportPage } from './onboarding'
+import { Genres } from './gostos'
 const useHash = () => {
   const [h, setH] = useState(location.hash.slice(1) || '/')
   useEffect(() => {
@@ -28,7 +29,7 @@ const GROUPS: Group[] = [
   { to: '/', label: 'início', own: ['/'] },
   { to: '/library', label: 'biblioteca', own: ['/library', '/want', '/collections', '/collection/', '/import'],
     sub: [['/library', 'álbuns'], ['/want', 'quero ouvir'], ['/collections', 'coleções'], ['/import', 'importar']] },
-  { to: '/search', label: 'explorar', own: ['/search', '/discover'], sub: [['/search', 'buscar'], ['/discover', 'descobrir']] },
+  { to: '/search', label: 'explorar', own: ['/search', '/discover', '/generos'], sub: [['/search', 'buscar'], ['/discover', 'descobrir'], ['/generos', 'gêneros']] },
   { to: '/history', label: 'audições', own: ['/history', '/stats'], sub: [['/history', 'histórico'], ['/stats', 'estatísticas']] },
   { to: '/feed', label: 'amigos', own: ['/feed', '/friends', '/u/'], sub: [['/feed', 'ouvindo agora'], ['/friends', 'pessoas']] },
 ]
@@ -44,6 +45,7 @@ function Shell() {
   else if (path.startsWith('/track/')) page = <TrackPage key={h} mbid={path.slice(7)} rg={params.get('rg') || ''} />
   else if (path.startsWith('/by/')) page = <ByAlbum key={path} rg={path.slice(4)} />
   else if (path === '/discover') page = <Discover />
+  else if (path === '/generos') page = <Genres />
   else if (path === '/search') page = <Search q={q} />
   else if (path.startsWith('/collection/')) page = <CollectionPage key={path} id={path.slice(12)} />
   else if (path === '/collections') page = <Collections />

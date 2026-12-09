@@ -7,6 +7,8 @@ import { listenRows } from './stats'
 import { ArtistMatches, Credits, TokenBox } from './artist'
 import { Personal } from './personal'
 import { Starter } from './onboarding'
+import { Welcome } from './gostos'
+import { usePrefs } from './prefs'
 
 function SearchBox({ initial = '' }: { initial?: string }) {
   const [v, setV] = useState(initial)
@@ -19,6 +21,7 @@ function SearchBox({ initial = '' }: { initial?: string }) {
 }
 export function Home() {
   const all = useAlbums()
+  const prefs = usePrefs()
   // Decidido na entrada: quem chega com a biblioteca vazia vê as sugestões até dispensá-las, mesmo depois de adicionar o primeiro disco.
   const [intro, setIntro] = useState(() => all.length === 0)
   const n = (s: Status) => all.filter(a => a.status === s).length
@@ -29,6 +32,7 @@ export function Home() {
   const best = all.filter(a => (a.rating || 0) >= 4).sort((a, b) => (b.rating || 0) - (a.rating || 0) || b.addedAt - a.addedAt).slice(0, 5)
   const year = String(new Date().getFullYear())
   const plays = all.reduce((s, a) => s + a.listens.filter(l => l.date.startsWith(year)).length, 0)
+  if (all.length === 0 && prefs.status === 'unset') return <Welcome />
   return (
     <>
       <section className="hero">
