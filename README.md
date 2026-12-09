@@ -33,6 +33,10 @@ npm run build
 npm run preview
 ```
 
+## Primeiros passos
+
+Quem entra com a biblioteca vazia vê dez discos clássicos na página inicial para marcar como "quero ouvir" ou "já ouvi". Também dá para importar o que você já ouve em `#/import`, com um CSV do Last.fm (colunas `artist` e `album`), do Spotify (como o do Exportify: `Album Name` e `Artist Name(s)`) ou do Discogs (coleção: `Artist` e `Title`). Os álbuns são agrupados, os mais ouvidos vêm primeiro e cada um é procurado no MusicBrainz, a 1 consulta por segundo.
+
 ## Fontes e créditos
 
 MusicBrainz, Cover Art Archive, ListenBrainz, Wikidata, Wikipédia e Wikimedia Commons.

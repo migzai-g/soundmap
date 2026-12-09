@@ -329,6 +329,17 @@ export function add(a: NewAlbum, status: Status = 'want') {
   commit([...data, sync({ ...a, status, order, addedAt: Date.now(), listens: status === 'listened' ? [{ id: uid(), date: today(), at: Date.now() }] : [], tags: [], notes: '' })])
   return true
 }
+// Adiciona vários álbuns de uma vez (uma única gravação). Os que já estão na biblioteca são ignorados.
+// Não cria data de audição: quem importa ou marca "ouvido" em lote não informa quando ouviu.
+export function addMany(list: NewAlbum[], status: Status = 'want') {
+  const seen = new Set(data.map(a => a.mbid)), fresh: NewAlbum[] = []
+  for (const a of list) if (!seen.has(a.mbid)) { seen.add(a.mbid); fresh.push(a) }
+  if (!fresh.length) return 0
+  let order = Math.max(0, ...data.map(x => x.order))
+  const now = Date.now()
+  commit([...data, ...fresh.map(a => sync({ ...a, status, order: ++order, addedAt: now, listens: [], tags: [], notes: '' }))])
+  return fresh.length
+}
 // Ao marcar "ouvido" pela primeira vez, registra a conclusão de hoje (a data pode ser corrigida na página do álbum).
 export const setStatus = (m: string, status: Status) => upd(m, a => ({
   ...a, status,

@@ -10,6 +10,7 @@ import { Friends } from './friends'
 import { Feed } from './feed'
 import { UserPage } from './userpage'
 import { PublicPage } from './publicpage'
+import { ImportPage } from './onboarding'
 const useHash = () => {
   const [h, setH] = useState(location.hash.slice(1) || '/')
   useEffect(() => {
@@ -42,6 +43,7 @@ function Shell() {
   else if (path === '/profile') page = <Profile />
   else if (path === '/friends') page = <Friends />
   else if (path === '/feed') page = <Feed />
+  else if (path === '/import') page = <ImportPage />
   else if (path.startsWith('/u/')) page = <UserPage key={path} username={decodeURIComponent(path.slice(3))} />
   else page = <Home />
   return (

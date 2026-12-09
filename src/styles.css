@@ -144,6 +144,14 @@ a.chip:hover{border-color:var(--tx)}a.chip.on{background:var(--tx);border-color:
 .token{max-width:560px}.more{margin-top:16px}
 .foot{margin-top:80px;padding-top:16px;border-top:1px solid var(--rule);display:flex;gap:14px;flex-wrap:wrap;align-items:center}
 
+/* ---------- primeiros passos e importação ---------- */
+.start h2:first-child{margin-top:48px}.start-acts{margin-top:22px}
+.import{max-width:640px}.import>p{margin:0 0 14px}
+.imp-box{margin-top:22px;padding:14px 0;border-top:1px dashed var(--rule);display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.imp-box p{margin:0}.prog{display:flex;flex-direction:column;gap:8px;align-items:flex-start;width:100%}
+progress{width:100%;max-width:420px;height:4px;accent-color:var(--tx)}
+.miss{margin:8px 0 0;padding-left:18px;color:var(--dim);font-size:var(--sm)}
+
 /* ---------- conta, entrada, avisos ---------- */
 .account{grid-area:acc;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;font-size:var(--sm);width:100%;justify-content:flex-start}
 .account .who{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

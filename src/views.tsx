@@ -5,6 +5,7 @@ import { useAlbums, add, find, setStatus, patch, remove, move, renameTag, cleanT
 import { Cover, Meta, Grid, LABEL, fmtDate, artistHref } from './ui'
 import { ArtistMatches, Credits, TokenBox } from './artist'
 import { Personal } from './personal'
+import { Starter } from './onboarding'
 
 function SearchBox({ initial = '' }: { initial?: string }) {
   const [v, setV] = useState(initial)
@@ -17,6 +18,8 @@ function SearchBox({ initial = '' }: { initial?: string }) {
 }
 export function Home() {
   const all = useAlbums()
+  // Decidido na entrada: quem chega com a biblioteca vazia vê as sugestões até dispensá-las, mesmo depois de adicionar o primeiro disco.
+  const [intro, setIntro] = useState(() => all.length === 0)
   const n = (s: Status) => all.filter(a => a.status === s).length
   const recent = [...all].sort((a, b) => b.addedAt - a.addedAt).slice(0, 12)
   const now = all.filter(a => a.status === 'listening')
@@ -26,14 +29,18 @@ export function Home() {
     <>
       <section className="hero">
         <h1>Minha biblioteca de discos.</h1>
-        <p className="dim">{all.length} álbuns: {n('want')} para ouvir, {n('listening')} em andamento, {n('listened')} ouvidos.{plays > 0 && <> {plays} {plays === 1 ? 'audição' : 'audições'} em {year}. <a href="#/stats">ver estatísticas</a></>}</p>
+        {all.length === 0
+          ? <p className="dim">Sua biblioteca está vazia. Busque um álbum, escolha entre as sugestões abaixo ou <a href="#/import" className="u">importe o que você já ouve</a> (CSV do Last.fm, Spotify ou Discogs).</p>
+          : <p className="dim">{all.length} álbuns: {n('want')} para ouvir, {n('listening')} em andamento, {n('listened')} ouvidos.{plays > 0 && <> {plays} {plays === 1 ? 'audição' : 'audições'} em {year}. <a href="#/stats">ver estatísticas</a></>}</p>}
         <SearchBox />
       </section>
       {now.length > 0 && <><h2>Ouvindo agora</h2><Grid list={now} /></>}
-      <h2>Adicionados recentemente</h2>
-      {recent.length ? <Grid list={recent} /> : <p className="empty">Biblioteca vazia. Busque um álbum acima para começar.</p>}
+      {intro && <Starter onClose={() => setIntro(false)} />}
+      {(!intro || recent.length > 0) && <h2>Adicionados recentemente</h2>}
+      {recent.length ? <Grid list={recent} /> : !intro && <p className="empty">Biblioteca vazia. Busque um álbum acima para começar.</p>}
       <footer className="foot">
         <span className="dim">Dados salvos na sua conta.</span>
+        <a href="#/import" className="ghost u">importar de CSV</a>
         <button className="ghost" onClick={exportJson}>exportar backup</button>
         <label className="ghost">importar backup<input type="file" accept="application/json" hidden onChange={e => { const f = e.target.files?.[0]; if (f) importJson(f); e.target.value = '' }} /></label>
       </footer>
