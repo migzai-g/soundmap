@@ -4,7 +4,8 @@ import { GENRES, genreLabel, usePrefs, saveGenres, skipGenres } from './prefs'
 import { HitGrid } from './views'
 
 function Picker({ value, onChange }: { value: string[]; onChange: (g: string[]) => void }) {
-  const toggle = (t: string) => onChange(value.includes(t) ? value.filter(x => x !== t) : [...value, t])
+  // ao marcar, já começa a buscar o gênero (resultado fica em cache), para a próxima tela abrir sem esperar
+  const toggle = (t: string) => { if (!value.includes(t)) genreAlbums(t).catch(() => { /* o erro aparece na tela do gênero */ }); onChange(value.includes(t) ? value.filter(x => x !== t) : [...value, t]) }
   return (
     <div className="genres" role="group" aria-label="Gêneros">
       {GENRES.map(g => <button key={g.tag} className={value.includes(g.tag) ? 'on' : ''} aria-pressed={value.includes(g.tag)} onClick={() => toggle(g.tag)}>{g.label}</button>)}
