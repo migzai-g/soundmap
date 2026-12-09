@@ -82,8 +82,8 @@ export function Feed() {
       {err && <p className="err" role="alert">{err}</p>}
       {!err && friends === 0 && <p className="empty">Você ainda não tem amigos. <a className="u" href="#/friends">Procure alguém pelo username.</a></p>}
       {!err && friends > 0 && rows.length === 0 && <p className="empty">Nenhum dos seus amigos compartilha a biblioteca por enquanto.</p>}
-      {now.length > 0 && <><h2>ouvindo agora</h2><Items rows={now} who={who} /></>}
-      {rest.length > 0 && <><h2>adicionados recentemente</h2><Items rows={rest} who={who} /></>}
+      {now.length > 0 && <><h2>Ouvindo agora</h2><Items rows={now} who={who} /></>}
+      {rest.length > 0 && <><h2>Adicionados recentemente</h2><Items rows={rest} who={who} /></>}
     </div>
   )
 }

@@ -51,9 +51,13 @@ export const artistHref = (mbid: string, name: string) => `#/artist/${mbid}?n=${
 export const Meta = ({ a }: { a: { mbid: string; title: string; artist: string; year?: string } }) =>
   <div className="meta"><b><a href={'#/album/' + a.mbid}>{a.title}</a></b><span><a href={'#/by/' + a.mbid}>{a.artist}</a>{a.year ? `, ${a.year}` : ''}</span></div>
 
-export function Grid({ list }: { list: Album[] }) {
+// Título de seção com um link opcional à direita (para a página completa).
+export const SecHead = ({ title, to, more }: { title: string; to?: string; more?: string }) =>
+  <div className="sechead"><h2>{title}</h2>{to && <a href={'#' + to}>{more || 'ver tudo'}</a>}</div>
+
+export function Grid({ list, className = '' }: { list: Album[]; className?: string }) {
   if (!list.length) return <p className="empty">Nada por aqui ainda.</p>
-  return <div className="grid">{list.map(a =>
+  return <div className={'grid ' + className}>{list.map(a =>
     <div key={a.mbid} className="item"><a href={'#/album/' + a.mbid} aria-label={a.title}><Cover {...a} /></a><Meta a={a} /></div>)}</div>
 }
 

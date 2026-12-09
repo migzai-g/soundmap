@@ -21,7 +21,18 @@ const useHash = () => {
   }, [])
   return h
 }
-const NAV: [string, string][] = [['/', 'início'], ['/search', 'buscar'], ['/library', 'biblioteca'], ['/collections', 'coleções'], ['/want', 'quero ouvir'], ['/history', 'histórico'], ['/stats', 'estatísticas'], ['/discover', 'descobrir'], ['/feed', 'amigos ouvindo']]
+// Navegação em grupos: cada grupo tem uma entrada no menu principal e, quando há mais de uma página, um submenu.
+// `own` lista os caminhos (exatos ou por prefixo, terminados em /) que pertencem ao grupo.
+interface Group { to: string; label: string; own: string[]; sub?: [string, string][] }
+const GROUPS: Group[] = [
+  { to: '/', label: 'início', own: ['/'] },
+  { to: '/library', label: 'biblioteca', own: ['/library', '/want', '/collections', '/collection/', '/import'],
+    sub: [['/library', 'álbuns'], ['/want', 'quero ouvir'], ['/collections', 'coleções'], ['/import', 'importar']] },
+  { to: '/search', label: 'explorar', own: ['/search', '/discover'], sub: [['/search', 'buscar'], ['/discover', 'descobrir']] },
+  { to: '/history', label: 'audições', own: ['/history', '/stats'], sub: [['/history', 'histórico'], ['/stats', 'estatísticas']] },
+  { to: '/feed', label: 'amigos', own: ['/feed', '/friends', '/u/'], sub: [['/feed', 'ouvindo agora'], ['/friends', 'pessoas']] },
+]
+const inGroup = (g: Group, path: string) => g.own.some(o => (o.endsWith('/') && o !== '/' ? path.startsWith(o) : path === o))
 function Shell() {
   const h = useHash()
   const [path, qs] = h.split('?')
@@ -46,13 +57,15 @@ function Shell() {
   else if (path === '/import') page = <ImportPage />
   else if (path.startsWith('/u/')) page = <UserPage key={path} username={decodeURIComponent(path.slice(3))} />
   else page = <Home />
+  const group = GROUPS.find(g => inGroup(g, path))
   return (
     <>
       <header className="top">
         <a href="#/" className="logo">soundmap</a>
-        <nav>{NAV.map(([p, l]) => <a key={p} href={'#' + p} className={path === p ? 'on' : ''}>{l}</a>)}</nav>
+        <nav className="main" aria-label="Principal">{GROUPS.map(g => <a key={g.to} href={'#' + g.to} className={g === group ? 'on' : ''} aria-current={g === group ? 'page' : undefined}>{g.label}</a>)}</nav>
         <Account />
       </header>
+      {group?.sub && <nav className="subnav" aria-label={group.label}>{group.sub.map(([p, l]) => <a key={p} href={'#' + p} className={path === p || (p === '/collections' && path.startsWith('/collection/')) ? 'on' : ''}>{l}</a>)}</nav>}
       <LegacyBanner />
       <main>{page}</main>
     </>
@@ -67,7 +80,6 @@ function Account() {
     <div className="account">
       <span className={'sync' + (m.sync === 'error' || m.offline ? ' bad' : '')} role="status" aria-live="polite">{st}</span>
       <span className="dim who" title={user?.email}>{user?.email}</span>
-      <a href="#/friends" className="u">amigos</a>
       <a href="#/profile" className="u">perfil</a>
       <button className="ghost" onClick={() => void signOut()}>sair</button>
     </div>
