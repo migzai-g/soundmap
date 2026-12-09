@@ -69,11 +69,13 @@ export const cleanAlbum = (t: string) => t
   .trim() || t
 
 // Escolhe, entre os resultados da busca, o que tem o mesmo artista e o mesmo título (ou título que começa igual).
-export function best<T extends { title: string; artist: string }>(hits: T[], artist: string, title: string): T | null {
+// Se houver várias edições com o mesmo título (reedições, remasterizações), fica a de lançamento mais antigo.
+export function best<T extends { title: string; artist: string; year?: string }>(hits: T[], artist: string, title: string): T | null {
   const na = key(artist), nt = key(cleanAlbum(title))
   if (!na || !nt) return null
   const ok = hits.filter(h => { const a = key(h.artist); return a && (a.includes(na) || na.includes(a)) })
-  return ok.find(h => key(h.title) === nt)
+  const oldest = (l: T[]) => l.reduce<T | null>((m, h) => !m || (h.year || '9999') < (m.year || '9999') ? h : m, null)
+  return oldest(ok.filter(h => key(h.title) === nt))
     || ok.find(h => { const x = key(h.title); return x.length > 2 && nt.length > 2 && (x.startsWith(nt) || nt.startsWith(x)) })
     || null
 }
