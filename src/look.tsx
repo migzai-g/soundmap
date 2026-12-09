@@ -109,7 +109,7 @@ export function useApplyLook(look: Look | null) {
 // ---------- destaques na página pessoal ----------
 interface FeatAlbum { mbid: string; title: string; artist: string; year: string | null }
 interface FeatCol { id: string; name: string; albums: string[] }
-export function Featured({ look, albums, cols, mine }: { look: Look; albums: FeatAlbum[]; cols: FeatCol[]; mine: boolean }) {
+export function Featured({ look, albums, cols, mine, plain }: { look: Look; albums: FeatAlbum[]; cols: FeatCol[]; mine: boolean; plain?: boolean }) {
   const byId = new Map(albums.map(a => [a.mbid, a]))
   const fa = look.albums.map(id => byId.get(id)).filter((x): x is FeatAlbum => !!x)
   const fc = look.cols.map(id => cols.find(c => c.id === id)).filter((x): x is FeatCol => !!x)
@@ -121,8 +121,8 @@ export function Featured({ look, albums, cols, mine }: { look: Look; albums: Fea
           <h2>álbuns que não saem da cabeça</h2>
           <div className="lk-cov">{fa.map(a => (
             <div key={a.mbid} className="item">
-              <a href={'#/album/' + a.mbid} aria-label={a.title}><Cover mbid={a.mbid} title={a.title} artist={a.artist} /></a>
-              <Meta a={{ ...a, year: a.year ?? undefined }} />
+              {plain ? <Cover mbid={a.mbid} title={a.title} artist={a.artist} /> : <a href={'#/album/' + a.mbid} aria-label={a.title}><Cover mbid={a.mbid} title={a.title} artist={a.artist} /></a>}
+              {plain ? <div className="meta"><b>{a.title}</b><span>{a.artist}{a.year ? `, ${a.year}` : ''}</span></div> : <Meta a={{ ...a, year: a.year ?? undefined }} />}
             </div>))}</div>
         </div>)}
       {look.artists.length > 0 && <div><h2>artistas</h2><ol className="lk-text">{look.artists.map(n => <li key={n}><b>{n}</b></li>)}</ol></div>}

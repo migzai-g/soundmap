@@ -13,6 +13,7 @@ Biblioteca pessoal de discos e exploração musical no navegador, feita com Reac
 - Perfil: username, nome, bio, foto e controle de quem vê a biblioteca (só eu, só amigos ou qualquer usuário logado)
 - Amigos: busca por username, pedidos de amizade (enviar, aceitar, recusar, cancelar) e lista de amigos
 - Página de cada pessoa (`#/u/username`): perfil e a biblioteca e coleções que ela compartilha com você (nunca notas, tags ou histórico)
+- Página aberta sem login (`#/u/username`): opt-in à parte do perfil público (migration `0004_public_pages.sql`); mostra nome, bio, foto e aparência, e a biblioteca e coleções só se o dono permitir
 - Aparência do perfil: layout (padrão, mural, lista, capa), cores, fontes, imagem de capa e destaques de álbuns, artistas, músicas e coleções. Fica salva no perfil (migration `0003_profile_look.sql`) e é vista por quem pode ver o perfil
 
 ## Como rodar
