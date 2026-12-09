@@ -4,7 +4,7 @@ import { useAuth } from './auth'
 import { avatarUrl, type ProfileRow } from './profile'
 import { Cover, Meta, LABEL } from './ui'
 import type { Status } from './store'
-import { Featured, useApplyLook, useLook } from './look'
+import { Featured, coverCss, parseLook, useApplyLook, useLook, type Look } from './look'
 
 interface Alb { mbid: string; title: string; artist: string; year: string | null; status: Status; rating: number | null; added_at: number }
 interface Col { id: string; name: string; albums: string[]; created_at: number }
@@ -45,9 +45,20 @@ export function UserPage({ username }: { username: string }) {
   const [err, setErr] = useState(''), [msg, setMsg] = useState('')
   const [tab, setTab] = useState<'all' | Status>('all')
   const [asVisitor, setAsVisitor] = useState(false) // pré-visualização: como outra pessoa vê o seu perfil
-  const mylook = useLook(who && who.user_id === me ? me : null) // aparência: só a sua, guardada neste navegador
-  const look = asVisitor ? null : mylook
+  const [theirs, setTheirs] = useState<Look | null>(null) // aparência salva no perfil (profiles.look)
+  const mylook = useLook(who && who.user_id === me ? me : null) // cópia local: reserva enquanto a migration 0003 não existe
+  const look = theirs ?? mylook
   useApplyLook(look)
+  useEffect(() => {
+    setTheirs(null)
+    if (!supabase || !who) return
+    const id = who.user_id
+    let live = true
+    void supabase.from('profiles').select('look').eq('user_id', id).maybeSingle().then(({ data, error }) => {
+      if (live && !error) setTheirs(parseLook((data as { look?: unknown } | null)?.look, id))
+    })
+    return () => { live = false }
+  }, [who?.user_id])
 
   const load = useCallback(async (quiet = false) => {
     if (!supabase || !me) return
@@ -121,7 +132,7 @@ export function UserPage({ username }: { username: string }) {
 
   return (
     <div className={'lk lk-' + (look?.layout ?? 'padrao')}>
-      {look?.cover && <div className="lk-cover" style={{ backgroundImage: `url(${look.cover})` }} role="img" aria-label="Imagem de capa" />}
+      {look?.cover && <div className="lk-cover" style={coverCss(look.cover)} role="img" aria-label="Imagem de capa" />}
       <div className="lk-head">
         <div className="pav big">{url ? <img src={url} alt={`Foto de ${who.display_name}`} /> : <span aria-hidden="true">{who.display_name.charAt(0).toUpperCase()}</span>}</div>
         <div className="lk-id">
@@ -129,10 +140,10 @@ export function UserPage({ username }: { username: string }) {
           <p className="dim">@{who.username}</p>
           {who.bio && <p className="bio">{who.bio}</p>}
           <div className="acts">{action}{mine && <a className="u" href="#/profile">editar meu perfil</a>}{own && <button className="ghost" onClick={() => setAsVisitor(v => !v)}>{asVisitor ? 'voltar à minha visão' : 'ver como visitante'}</button>}</div>
-          {asVisitor && <p className="dim small">Visão de visitante: sem a sua aparência, sem destaques e só com o que a sua configuração de privacidade deixa à mostra.</p>}
+          {asVisitor && <p className="dim small">Visão de visitante: sem os botões de edição e só com o que a sua configuração de privacidade deixa à mostra.</p>}
         </div>
       </div>
-      {look && mine && <Featured look={look} albums={albums} cols={cols} mine={mine} />}
+      {look && shared && <Featured look={look} albums={albums} cols={cols} mine={mine} />}
       {err && <p className="err" role="alert">{err}</p>}
       {msg && <p className="ok" role="status">{msg}</p>}
 

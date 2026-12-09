@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { supabase } from './supabase'
 import { useAlbums, useCollections } from './store'
 import { AlbumPicker, Cover, Meta } from './ui'
 
-// Aparência do perfil. Vive só no frontend: fica no localStorage deste navegador, por conta.
-// Nenhuma coluna, tabela ou política do banco é tocada.
+// Aparência do perfil. Fica em profiles.look (migration 0003): quem pode ver o perfil vê a aparência.
+// A capa vive no bucket "covers"; `cover` guarda só o caminho (<user_id>/<arquivo>).
+// Uma cópia local (localStorage) serve de cache e de reserva enquanto a migration não foi aplicada.
 export type Layout = 'padrao' | 'mural' | 'lista' | 'capa'
 export interface Look {
   layout: Layout
@@ -38,24 +40,37 @@ const key = (id: string) => `soundmap:look:${id}`
 const strs = (x: unknown, n: number, len = 80): string[] =>
   (Array.isArray(x) ? x : []).filter((v): v is string => typeof v === 'string' && !!v).map(v => v.slice(0, len)).slice(0, n)
 
+const COVER_PATH = /^[0-9a-f-]{36}\/[\w.-]{1,80}$/i
+// Lê uma aparência vinda do servidor ou do cache local, sem confiar em nada: cada campo é validado.
+// `uid` é o dono: a capa só vale se estiver na pasta dele. Imagem embutida (data:) só vale se for do cache local.
+export function parseLook(j: any, uid: string, local = false): Look | null {
+  if (!j || typeof j !== 'object' || Array.isArray(j) || !Object.keys(j).length) return null
+  const c = typeof j.cover === 'string' ? j.cover : ''
+  const cover = local && c.startsWith('data:image/') ? c : COVER_PATH.test(c) && c.startsWith(uid + '/') ? c : null
+  return {
+    layout: LAYOUTS.some(l => l[0] === j.layout) ? j.layout : 'padrao',
+    bg: HEX.test(j.bg) ? j.bg : null, tx: HEX.test(j.tx) ? j.tx : null, ac: HEX.test(j.ac) ? j.ac : null,
+    head: typeof j.head === 'string' && j.head in HEADS ? j.head : 'serif', text: typeof j.text === 'string' && j.text in TEXTS ? j.text : 'mono',
+    cover,
+    albums: strs(j.albums, MAX.albums, 40), artists: strs(j.artists, MAX.artists), tracks: strs(j.tracks, MAX.tracks), cols: strs(j.cols, MAX.cols, 40),
+  }
+}
 export function loadLook(id: string | null | undefined): Look | null {
   if (!id) return null
-  try {
-    const j = JSON.parse(localStorage.getItem(key(id)) || 'null')
-    if (!j || typeof j !== 'object') return null
-    return {
-      layout: LAYOUTS.some(l => l[0] === j.layout) ? j.layout : 'padrao',
-      bg: HEX.test(j.bg) ? j.bg : null, tx: HEX.test(j.tx) ? j.tx : null, ac: HEX.test(j.ac) ? j.ac : null,
-      head: j.head in HEADS ? j.head : 'serif', text: j.text in TEXTS ? j.text : 'mono',
-      cover: typeof j.cover === 'string' && j.cover.startsWith('data:image/') ? j.cover : null,
-      albums: strs(j.albums, MAX.albums, 40), artists: strs(j.artists, MAX.artists), tracks: strs(j.tracks, MAX.tracks), cols: strs(j.cols, MAX.cols, 40),
-    }
-  } catch { return null }
+  try { return parseLook(JSON.parse(localStorage.getItem(key(id)) || 'null'), id, true) } catch { return null }
 }
 function saveLook(id: string, l: Look): boolean {
   try { localStorage.setItem(key(id), JSON.stringify(l)); return true } catch { return false }
 }
+// O que vai para o banco: só campos conhecidos e a capa já no storage (nunca imagem embutida).
+const toJson = (l: Look) => ({ ...l, cover: l.cover && !l.cover.startsWith('data:') ? l.cover : null })
 export const useLook = (id: string | null | undefined) => useMemo(() => loadLook(id), [id])
+export function coverSrc(c: string | null | undefined): string | null {
+  if (!c) return null
+  if (c.startsWith('data:')) return c
+  return supabase ? supabase.storage.from('covers').getPublicUrl(c).data.publicUrl : null
+}
+export const coverCss = (c: string | null | undefined) => { const u = coverSrc(c); return u ? { backgroundImage: `url(${JSON.stringify(u)})` } : undefined }
 
 // ---------- legibilidade: nenhuma combinação de cores deixa o texto ilegível ----------
 const lum = (h: string) => {
@@ -119,7 +134,8 @@ export function Featured({ look, albums, cols, mine }: { look: Look; albums: Fea
 }
 
 // ---------- editor (na tela de perfil) ----------
-async function toCover(file: File): Promise<string> {
+const MAX_COVER = 8 * 1024 * 1024
+async function toBlob(file: File): Promise<Blob> {
   const url = URL.createObjectURL(file)
   try {
     const img = await new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('img')); i.src = url })
@@ -127,8 +143,17 @@ async function toCover(file: File): Promise<string> {
     const sh = Math.min(img.naturalHeight, img.naturalWidth * 0.5) // corta ao centro: faixa larga, arquivo leve
     const c = document.createElement('canvas'); c.width = w; c.height = Math.round(sh * s)
     c.getContext('2d')!.drawImage(img, 0, (img.naturalHeight - sh) / 2, img.naturalWidth, sh, 0, 0, c.width, c.height)
-    return c.toDataURL('image/jpeg', 0.8)
+    return await new Promise<Blob>((ok, no) => c.toBlob(b => (b ? ok(b) : no(new Error('blob'))), 'image/jpeg', 0.8))
   } finally { URL.revokeObjectURL(url) }
+}
+function explainLook(e: { code?: string; message?: string }): string {
+  const m = e.message || ''
+  if (e.code === '42703' || /column .*look|schema cache|bucket not found/i.test(m)) return 'Falta aplicar a migration 0003 no Supabase. Por enquanto a aparência fica só neste navegador.'
+  if (e.code === '23514') return 'A aparência passou do tamanho permitido. Tire alguns destaques.'
+  if (e.code === '42501' || /row-level security|not authorized|unauthorized/i.test(m)) return 'Sem permissão para esta alteração. Entre de novo e tente outra vez.'
+  if (/exceeded the maximum|too large|payload/i.test(m)) return 'A imagem passa de 3 MB depois de reduzida. Tente outra.'
+  if (/failed to fetch|network|load failed/i.test(m)) return 'Sem conexão com o servidor. Verifique sua internet e tente de novo.'
+  return `Não foi possível concluir (${m || 'erro desconhecido'}).`
 }
 
 function Picks({ label, items, max, list, placeholder, onChange }: { label: string; items: string[]; max: number; list: string[]; placeholder: string; onChange: (x: string[]) => void }) {
@@ -151,11 +176,55 @@ function Picks({ label, items, max, list, placeholder, onChange }: { label: stri
 export function LookEditor({ uid }: { uid: string }) {
   const albums = useAlbums(), cols = useCollections()
   const [look, setLook] = useState<Look>(() => loadLook(uid) || DEFAULT_LOOK)
-  const [err, setErr] = useState('')
+  const [status, setStatus] = useState(''), [err, setErr] = useState('')
+  const timer = useRef<ReturnType<typeof setTimeout>>(), pending = useRef<Look | null>(null)
+  const onServer = useRef<string | null>(null) // capa que está no servidor agora (para apagar a antiga)
   useApplyLook(look) // pré-visualização ao vivo na própria página
+
+  const upload = async (blob: Blob) => {
+    const path = `${uid}/${Date.now()}.jpg` // nome novo a cada troca: evita cache da capa antiga
+    const r = await supabase!.storage.from('covers').upload(path, blob, { contentType: blob.type || 'image/jpeg', cacheControl: '31536000' })
+    if (r.error) throw r.error
+    return path
+  }
+  async function sync(l: Look) {
+    if (!supabase) return
+    setStatus('salvando...'); setErr('')
+    try {
+      let cover = l.cover
+      if (cover?.startsWith('data:')) { // capa de antes da migration (só local): sobe para o storage
+        cover = await upload(await (await fetch(cover)).blob())
+        setLook(x => (x.cover === l.cover ? { ...x, cover } : x))
+        saveLook(uid, { ...l, cover })
+      }
+      const { error } = await supabase.from('profiles').update({ look: toJson({ ...l, cover }) }).eq('user_id', uid)
+      if (error) throw error
+      const old = onServer.current
+      if (old && old !== cover) void supabase.storage.from('covers').remove([old])
+      onServer.current = cover
+      setStatus('salvo')
+    } catch (x: any) { setStatus(''); setErr(explainLook(x)) }
+  }
+  function flush() { clearTimeout(timer.current); const n = pending.current; pending.current = null; if (n) void sync(n) }
+  useEffect(() => () => flush(), []) // não perde a última alteração ao sair da tela
+  useEffect(() => { // aparência salva no servidor tem prioridade sobre a cópia local
+    if (!supabase) return
+    let live = true
+    void supabase.from('profiles').select('look').eq('user_id', uid).maybeSingle().then(({ data, error }) => {
+      if (!live) return
+      if (error) return setErr(explainLook(error))
+      const s = parseLook((data as { look?: unknown } | null)?.look, uid)
+      onServer.current = s?.cover ?? null
+      if (s) { setLook(s); saveLook(uid, s) }
+      else { const l = loadLook(uid); if (l) void sync(l) } // só existia neste navegador: sobe
+    })
+    return () => { live = false }
+  }, [uid])
+
   const update = (p: Partial<Look>) => {
     const n = { ...look, ...p }
-    setLook(n); setErr(saveLook(uid, n) ? '' : 'Não coube no armazenamento deste navegador. Tente uma imagem menor.')
+    setLook(n); saveLook(uid, n); pending.current = n; setStatus('')
+    clearTimeout(timer.current); timer.current = setTimeout(flush, 700)
   }
   const d = DEF(dark())
   const color = (k: 'bg' | 'tx' | 'ac', label: string) => (
@@ -165,9 +234,10 @@ export function LookEditor({ uid }: { uid: string }) {
     </label>)
   async function pickCover(f: File | undefined) {
     if (!f) return
+    setErr('')
     if (!/^image\/(jpeg|png|webp|gif)$/.test(f.type)) return setErr('Use uma imagem JPG, PNG, WebP ou GIF.')
-    if (f.size > 8 * 1024 * 1024) return setErr('A imagem passa de 8 MB.')
-    try { update({ cover: await toCover(f) }) } catch { setErr('Não foi possível ler essa imagem.') }
+    if (f.size > MAX_COVER) return setErr('A imagem passa de 8 MB.')
+    try { setStatus('enviando capa...'); update({ cover: await upload(await toBlob(f)) }) } catch (x: any) { setStatus(''); setErr(x?.message === 'img' ? 'Não foi possível ler essa imagem.' : explainLook(x)) }
   }
   const favAlbums = look.albums.map(m => albums.find(a => a.mbid === m)).filter((a): a is NonNullable<typeof a> => !!a)
   const artists = [...new Set(albums.map(a => a.artist))].sort()
@@ -177,7 +247,7 @@ export function LookEditor({ uid }: { uid: string }) {
     <section className="lk-edit" aria-label="Aparência do perfil">
       <h2>aparência</h2>
       <p className="dim">Cores, fontes, capa e destaques da sua página. A prévia vale para esta tela inteira.</p>
-      <p className="dim small">Fica guardado neste navegador, nesta conta: por enquanto só você enxerga a sua aparência. Foto, nome e bio acima continuam públicos como antes.</p>
+      <p className="dim small">Quem pode ver o seu perfil vê a sua aparência. Os destaques de álbuns só aparecem para quem pode ver a sua biblioteca.</p>
 
       <h2>disposição</h2>
       <div className="lk-opts" role="radiogroup" aria-label="Layout do perfil">
@@ -196,7 +266,7 @@ export function LookEditor({ uid }: { uid: string }) {
       </div>
 
       <h2>imagem de capa</h2>
-      {look.cover && <div className="lk-coverprev" style={{ backgroundImage: `url(${look.cover})` }} role="img" aria-label="Prévia da capa" />}
+      {look.cover && <div className="lk-coverprev" style={coverCss(look.cover)} role="img" aria-label="Prévia da capa" />}
       <div className="acts">
         <label className="ghost">{look.cover ? 'trocar capa' : 'enviar capa'}
           <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden onChange={e => { void pickCover(e.target.files?.[0]); e.target.value = '' }} /></label>
@@ -219,8 +289,13 @@ export function LookEditor({ uid }: { uid: string }) {
         </label>))}
 
       {err && <p className="err" role="alert">{err}</p>}
+      {status && <p className="dim small" role="status">{status}</p>}
       <div className="acts" style={{ marginTop: 28 }}>
-        <button type="button" className="ghost" onClick={() => { if (confirm('Voltar a aparência ao padrão? Os destaques também são limpos.')) { setLook(DEFAULT_LOOK); try { localStorage.removeItem(key(uid)) } catch { /* ignora */ } } }}>restaurar padrão</button>
+        <button type="button" className="ghost" onClick={() => {
+          if (!confirm('Voltar a aparência ao padrão? Os destaques e a capa também são limpos.')) return
+          setLook(DEFAULT_LOOK); try { localStorage.removeItem(key(uid)) } catch { /* ignora */ }
+          pending.current = DEFAULT_LOOK; flush()
+        }}>restaurar padrão</button>
       </div>
     </section>
   )
