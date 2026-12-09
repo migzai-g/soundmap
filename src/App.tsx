@@ -7,7 +7,9 @@ import { ArtistPage, TrackPage, ByAlbum } from './artist'
 import { History, Stats, Collections, CollectionPage } from './personal'
 import { Profile } from './profile'
 import { Friends } from './friends'
+import { Feed } from './feed'
 import { UserPage } from './userpage'
+import { PublicPage } from './publicpage'
 const useHash = () => {
   const [h, setH] = useState(location.hash.slice(1) || '/')
   useEffect(() => {
@@ -18,7 +20,7 @@ const useHash = () => {
   }, [])
   return h
 }
-const NAV: [string, string][] = [['/', 'início'], ['/search', 'buscar'], ['/library', 'biblioteca'], ['/collections', 'coleções'], ['/want', 'quero ouvir'], ['/history', 'histórico'], ['/stats', 'estatísticas'], ['/discover', 'descobrir']]
+const NAV: [string, string][] = [['/', 'início'], ['/search', 'buscar'], ['/library', 'biblioteca'], ['/collections', 'coleções'], ['/want', 'quero ouvir'], ['/history', 'histórico'], ['/stats', 'estatísticas'], ['/discover', 'descobrir'], ['/feed', 'amigos ouvindo']]
 function Shell() {
   const h = useHash()
   const [path, qs] = h.split('?')
@@ -39,6 +41,7 @@ function Shell() {
   else if (path === '/want') page = <Want />
   else if (path === '/profile') page = <Profile />
   else if (path === '/friends') page = <Friends />
+  else if (path === '/feed') page = <Feed />
   else if (path.startsWith('/u/')) page = <UserPage key={path} username={decodeURIComponent(path.slice(3))} />
   else page = <Home />
   return (
@@ -91,6 +94,7 @@ function LegacyBanner() {
 function Gate() {
   const { phase, user } = useAuth()
   const m = useStoreMeta()
+  const h = useHash()
   const id = user?.id
   useEffect(() => {
     if (phase !== 'in' || !id) return
@@ -104,7 +108,11 @@ function Gate() {
   if (!configured) return <SetupNotice />
   if (phase === 'loading') return <p className="dim center">Carregando...</p>
   if (phase === 'recovery') return <ResetPassword />
-  if (phase === 'out') return <AuthScreen />
+  if (phase === 'out') {
+    // Página pública de perfil (#/u/username): abre sem login. Todo o resto exige conta.
+    const pub = h.split('?')[0].match(/^\/u\/([^/]+)$/)
+    return pub ? <PublicPage key={pub[1]} username={decodeURIComponent(pub[1])} /> : <AuthScreen />
+  }
   if (m.loadError) return <div className="auth"><h1>Não foi possível carregar</h1><p className="err">{m.loadError}</p><button onClick={retryLoad}>tentar de novo</button> <button className="ghost" onClick={() => void signOut()}>sair</button></div>
   if (!m.ready) return <p className="dim center">Carregando sua biblioteca...</p>
   return <Shell />

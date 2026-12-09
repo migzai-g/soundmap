@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { supabase } from './supabase'
 import { useAuth } from './auth'
 import { LookEditor } from './look'
+import { WebPublic } from './webpublic'
 
 type Vis = 'private' | 'friends' | 'public'
 export interface ProfileRow {
@@ -169,6 +170,7 @@ export function Profile() {
           </div>
         </form>
       </div>
+      <WebPublic uid={saved.user_id} username={saved.username} isPublic={saved.is_public} libVis={saved.library_visibility} />
       <LookEditor uid={saved.user_id} />
     </div>
   )
