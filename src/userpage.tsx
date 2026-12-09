@@ -4,6 +4,7 @@ import { useAuth } from './auth'
 import { avatarUrl, type ProfileRow } from './profile'
 import { Cover, Meta, LABEL } from './ui'
 import type { Status } from './store'
+import { Featured, useApplyLook, useLook } from './look'
 
 interface Alb { mbid: string; title: string; artist: string; year: string | null; status: Status; rating: number | null; added_at: number }
 interface Col { id: string; name: string; albums: string[]; created_at: number }
@@ -43,6 +44,8 @@ export function UserPage({ username }: { username: string }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState(''), [msg, setMsg] = useState('')
   const [tab, setTab] = useState<'all' | Status>('all')
+  const look = useLook(who && who.user_id === me ? me : null) // aparência: só a sua, guardada neste navegador
+  useApplyLook(look)
 
   const load = useCallback(async (quiet = false) => {
     if (!supabase || !me) return
@@ -114,16 +117,18 @@ export function UserPage({ username }: { username: string }) {
   const n = (s: Status) => albums.filter(a => a.status === s).length
 
   return (
-    <div>
-      <div className="uhead">
+    <div className={'lk lk-' + (look?.layout ?? 'padrao')}>
+      {look?.cover && <div className="lk-cover" style={{ backgroundImage: `url(${look.cover})` }} role="img" aria-label="Imagem de capa" />}
+      <div className="lk-head">
         <div className="pav big">{url ? <img src={url} alt={`Foto de ${who.display_name}`} /> : <span aria-hidden="true">{who.display_name.charAt(0).toUpperCase()}</span>}</div>
-        <div>
+        <div className="lk-id">
           <h1>{who.display_name}</h1>
           <p className="dim">@{who.username}</p>
           {who.bio && <p className="bio">{who.bio}</p>}
           <div className="acts">{action}{mine && <a className="u" href="#/profile">editar meu perfil</a>}</div>
         </div>
       </div>
+      {look && shared && <Featured look={look} albums={albums} cols={cols} mine={mine} />}
       {err && <p className="err" role="alert">{err}</p>}
       {msg && <p className="ok" role="status">{msg}</p>}
 
