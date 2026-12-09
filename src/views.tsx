@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { search, searchCached, details, prefetchDetails, normQuery, isAbort, fmt, listenLinks, type Hit, type Details } from './api'
 import { related, similarAlbums, byGenre, outsideComfort, profile, knownFilter, pick, type Rec, type Related, type Group } from './recommend'
 import { useAlbums, add, find, setStatus, patch, remove, move, renameTag, cleanTag, exportJson, importJson, type Status, type Album } from './store'
-import { Cover, Meta, Grid, LABEL, fmtDate, artistHref } from './ui'
+import { Cover, Meta, Grid, SecHead, LABEL, fmtDate, artistHref } from './ui'
+import { listenRows } from './stats'
 import { ArtistMatches, Credits, TokenBox } from './artist'
 import { Personal } from './personal'
 import { Starter } from './onboarding'
@@ -21,8 +22,11 @@ export function Home() {
   // Decidido na entrada: quem chega com a biblioteca vazia vê as sugestões até dispensá-las, mesmo depois de adicionar o primeiro disco.
   const [intro, setIntro] = useState(() => all.length === 0)
   const n = (s: Status) => all.filter(a => a.status === s).length
-  const recent = [...all].sort((a, b) => b.addedAt - a.addedAt).slice(0, 12)
+  const recent = [...all].sort((a, b) => b.addedAt - a.addedAt).slice(0, 10)
   const now = all.filter(a => a.status === 'listening')
+  const queue = all.filter(a => a.status === 'want').sort((a, b) => a.order - b.order).slice(0, 6)
+  const rows = useMemo(() => listenRows(all).slice(0, 6), [all])
+  const best = all.filter(a => (a.rating || 0) >= 4).sort((a, b) => (b.rating || 0) - (a.rating || 0) || b.addedAt - a.addedAt).slice(0, 5)
   const year = String(new Date().getFullYear())
   const plays = all.reduce((s, a) => s + a.listens.filter(l => l.date.startsWith(year)).length, 0)
   return (
@@ -34,10 +38,23 @@ export function Home() {
           : <p className="dim">{all.length} álbuns: {n('want')} para ouvir, {n('listening')} em andamento, {n('listened')} ouvidos.{plays > 0 && <> {plays} {plays === 1 ? 'audição' : 'audições'} em {year}. <a href="#/stats">ver estatísticas</a></>}</p>}
         <SearchBox />
       </section>
-      {now.length > 0 && <><h2>Ouvindo agora</h2><Grid list={now} /></>}
+      {now.length > 0 && <section className="sec"><SecHead title="Ouvindo agora" /><Grid list={now} /></section>}
       {intro && <Starter onClose={() => setIntro(false)} />}
-      {(!intro || recent.length > 0) && <h2>Adicionados recentemente</h2>}
-      {recent.length ? <Grid list={recent} /> : !intro && <p className="empty">Biblioteca vazia. Busque um álbum acima para começar.</p>}
+      {recent.length > 0 && <section className="sec"><SecHead title="Biblioteca" to="/library" more="ver toda a biblioteca" /><Grid list={recent} className="peek" /></section>}
+      {!intro && recent.length === 0 && <p className="empty">Biblioteca vazia. Busque um álbum acima para começar.</p>}
+      {(rows.length > 0 || queue.length > 0) && <div className="pair">
+        {rows.length > 0 && <section className="sec"><SecHead title="Atividade recente" to="/history" more="ver histórico" />
+          <ol className="lines">{rows.map(r => <li key={r.id}>
+            <span className="dim">{fmtDate(r.date).slice(0, 5)}</span>
+            <Meta a={r.album} />
+          </li>)}</ol></section>}
+        {queue.length > 0 && <section className="sec"><SecHead title="Na fila" to="/want" more="ver fila" />
+          <ol className="lines">{queue.map((a, i) => <li key={a.mbid}>
+            <span className="dim">{i + 1}</span>
+            <Meta a={a} />
+          </li>)}</ol></section>}
+      </div>}
+      {best.length > 0 && <section className="sec"><SecHead title="Destaques" to="/library" more="ver biblioteca" /><Grid list={best} className="best" /></section>}
       <footer className="foot">
         <span className="dim">Dados salvos na sua conta.</span>
         <a href="#/import" className="ghost u">importar de CSV</a>
@@ -184,16 +201,19 @@ export function Library({ tag }: { tag: string }) {
   return (
     <>
       <h1>Biblioteca</h1>
-      <div className="filters">
+      <div className="tabs" role="group" aria-label="Estado">
         {(['all', 'want', 'listening', 'listened'] as const).map(s =>
-          <button key={s} className={f === s ? 'on' : ''} onClick={() => setF(s)}>{s === 'all' ? `todos (${all.length})` : `${LABEL[s]} (${all.filter(a => a.status === s).length})`}</button>)}
-        <input value={t} onChange={e => setT(e.target.value)} placeholder="filtrar por título, artista, gênero ou tag" aria-label="Filtrar biblioteca" />
+          <button key={s} className={f === s ? 'on' : ''} aria-pressed={f === s} onClick={() => setF(s)}>{s === 'all' ? 'todos' : LABEL[s]} <span className="dim">{s === 'all' ? all.length : all.filter(a => a.status === s).length}</span></button>)}
       </div>
-      {tags.size > 0 && <div className="chips" aria-label="Tags">
-        <a href="#/library" className={'chip' + (!tag ? ' on' : '')}>todas as tags</a>
-        {[...tags.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([x, n]) =>
-          <a key={x} href={'#/library?tag=' + encodeURIComponent(x)} className={'chip' + (tag === x ? ' on' : '')}>{x} <span className="dim">{n}</span></a>)}
-      </div>}
+      <input className="find" value={t} onChange={e => setT(e.target.value)} placeholder="filtrar por título, artista, gênero ou tag" aria-label="Filtrar biblioteca" />
+      {tags.size > 0 && <details className="tagbox" open={!!tag}>
+        <summary>tags <span className="dim">{tags.size}</span></summary>
+        <div className="chips" aria-label="Tags">
+          <a href="#/library" className={'chip' + (!tag ? ' on' : '')}>todas as tags</a>
+          {[...tags.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([x, n]) =>
+            <a key={x} href={'#/library?tag=' + encodeURIComponent(x)} className={'chip' + (tag === x ? ' on' : '')}>{x} <span className="dim">{n}</span></a>)}
+        </div>
+      </details>}
       {tag && <div className="filters">
         <span className="dim">tag "{tag}"</span>
         <button onClick={() => { const n = prompt(`Renomear a tag "${tag}" em todos os álbuns (use um nome já existente para unir):`, tag); if (n !== null && n.trim()) { renameTag(tag, n); location.hash = '/library?tag=' + encodeURIComponent(cleanTag(n)) } }}>renomear</button>
