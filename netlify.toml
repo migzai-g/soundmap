@@ -1,0 +1,5 @@
+[[redirects]]
+  from = "/*"
+  to = "https://soundmap.migmoig.workers.dev/:splat"
+  status = 301
+  force = true
