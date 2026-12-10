@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><title>soundmap</title><meta name="robots" content="noindex"></head>
+<body>
+<script>
+  // Guarda o retorno do Spotify e volta para o app sem deixar ?code= na URL da página principal.
+  try { sessionStorage.setItem('sm_sp_cb', location.search) } catch (e) {}
+  location.replace('/#/import')
+</script>
+<noscript>Abra <a href="/#/import">o soundmap</a>.</noscript>
+</body>
+</html>
