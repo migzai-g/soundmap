@@ -1,8 +1,10 @@
 import { artistOf, similarArtists, topAlbums, albumsInfo, genreAlbums, artistGenres, type Hit, type Artist } from './api'
 import type { Album } from './store'
 
-export interface Rec extends Hit { why: string }
-export interface Related extends Artist { via: string[] }
+// plays = reproduções globais do álbum no ListenBrainz (só com token); rel = quão ligado ao seu gosto (0 a 1);
+// depth = posição do artista na lista de parecidos (0 = o mais óbvio, 1 = o mais distante). Servem para ordenar (finds.ts).
+export interface Rec extends Hit { why: string; plays?: number; rel?: number; depth?: number }
+export interface Related extends Artist { via: string[]; depth?: number }
 export interface Group { title: string; albums: Rec[] }
 export interface Profile { seeds: { rg: string; w: number; at: number }[]; genres: string[]; allGenres: Set<string>; names: Set<string> }
 
@@ -26,9 +28,11 @@ export function pick<T extends Hit>(list: T[], known: (h: Hit) => boolean, used:
 }
 
 // Gostos a partir da biblioteca: artistas-semente e gêneros. "Quero ouvir" pesa metade de ouvido/ouvindo.
-export function profile(lib: Album[]): Profile {
+// chosen = gêneros que a pessoa marcou em explorar > gêneros: cada um vale dois álbuns, então contam mesmo com a biblioteca vazia.
+export function profile(lib: Album[], chosen: string[] = []): Profile {
   const w = (a: Album) => a.status === 'want' ? 0.5 : 1
   const by = new Map<string, { rg: string; w: number; at: number }>(), gen = new Map<string, number>(), names = new Set<string>()
+  for (const g of chosen) gen.set(g.toLowerCase(), 2)
   for (const a of lib) {
     nameKeys(a.artist).forEach(k => names.add(k))
     for (const g of a.genres) gen.set(g.toLowerCase(), (gen.get(g.toLowerCase()) || 0) + w(a))
@@ -72,18 +76,19 @@ export async function related(p: Profile): Promise<Related[]> {
 
 // Álbuns mais ouvidos de uma lista de artistas, confirmados como álbuns de estúdio no MusicBrainz.
 async function albumsOf<T extends Related>(artists: T[], per: number, why: (r: T) => string): Promise<Rec[]> {
-  const cand: { id: string; r: T }[] = []
+  const cand: { id: string; r: T; plays: number }[] = []
   let ok = 0, last: unknown
   for (const r of artists) {
-    try { (await topAlbums(r.mbid)).slice(0, per).forEach(t => cand.push({ id: t.mbid, r })); ok++ } catch (e) { last = e }
+    try { (await topAlbums(r.mbid)).slice(0, per).forEach(t => cand.push({ id: t.mbid, r, plays: t.plays })); ok++ } catch (e) { last = e }
   }
   if (artists.length && !ok) throw last
   const info = new Map((await albumsInfo(cand.map(c => c.id))).map(h => [h.mbid, h]))
-  return cand.flatMap(c => { const h = info.get(c.id); return h ? [{ ...h, why: why(c.r) }] : [] })
+  return cand.flatMap(c => { const h = info.get(c.id); return h ? [{ ...h, why: why(c.r), plays: c.plays, rel: c.r.score, depth: c.r.depth }] : [] })
 }
 
-export const similarAlbums = (rel: Related[]) =>
-  albumsOf(rel.slice(0, 8), 5, r => `parecido com ${r.via.slice(0, 2).join(' e ')}`)
+// pool = quantos artistas consultar; per = quantos álbuns de cada. Quem chama pode passar a lista já na ordem que prefere.
+export const similarAlbums = (rel: Related[], pool = 8, per = 5) =>
+  albumsOf(rel.slice(0, pool), per, r => `parecido com ${r.via.slice(0, 2).join(' e ')}`)
 
 export async function byGenre(p: Profile): Promise<Group[]> {
   const out: Group[] = []

@@ -1,7 +1,7 @@
 import { useEffect, useState, type DependencyList } from 'react'
 import { similarArtists, genreAlbums, listenLinks, fmt, lbToken, setLbToken, NEEDS_TOKEN } from './api'
 import {
-  albumCredits, searchArtists, artistInfo, type ArtistHit, artistMedia, discography, topTracks, trackInfo, lyricsLinks, KINDS,
+  albumCredits, searchArtists, artistInfo, type ArtistHit, artistMedia, discography, mainReleases, topTracks, trackInfo, lyricsLinks, KINDS,
   type Release, type Link, type Credit,
 } from './info'
 import { similarAlbums, knownFilter, pick, nameKeys, type Rec } from './recommend'
@@ -67,18 +67,33 @@ export function ByAlbum({ rg }: { rg: string }) {
   return <><h1>Artistas deste álbum</h1><ul className="rel">{s.data.map(c => <li key={c.mbid}><a href={artistHref(c.mbid, c.name)}>{c.name}</a></li>)}</ul></>
 }
 
+// A lista anterior fica na tela, apagada, até a nova chegar. O título "Álbuns" que vem depois é de quem usa (a busca).
 export function ArtistMatches({ q }: { q: string }) {
-  const [data, setData] = useState<ArtistHit[] | null>(null)
+  const [data, setData] = useState<{ q: string; list: ArtistHit[] } | null>(null)
   useEffect(() => {
-    setData(null)
     const ac = new AbortController()
-    searchArtists(q, ac.signal).then(d => !ac.signal.aborted && setData(d), () => { /* artistas são um complemento: falha não atrapalha a busca de álbuns */ })
+    searchArtists(q, ac.signal).then(list => !ac.signal.aborted && setData({ q, list }), () => { /* artistas são um complemento: falha não atrapalha a busca de álbuns */ })
     return () => ac.abort()
   }, [q])
-  const s = { data }
-  if (!s.data?.length) return null
-  return <><h2>Artistas</h2><ul className="rel">{s.data.map(a =>
-    <li key={a.mbid}><a href={artistHref(a.mbid, a.name)}>{a.name}<span>{a.note}</span></a></li>)}</ul><h2>Álbuns</h2></>
+  if (!data?.list.length) return null
+  return <div className={data.q === q ? '' : 'stale'}><h2>Artistas</h2><ul className="rel">{data.list.map(a =>
+    <li key={a.mbid}><a href={artistHref(a.mbid, a.name)}>{a.name}<span>{a.note}</span></a></li>)}</ul></div>
+}
+
+// Mais álbuns e EPs do artista do disco que está aberto, com atalho para a discografia completa.
+export function MoreByArtist({ rg }: { rg: string }) {
+  const s = useLoad(async () => {
+    const c = (await albumCredits(rg))[0]
+    if (!c) return null
+    return { c, list: (await mainReleases(c.mbid)).filter(r => r.mbid !== rg).slice(0, 6) }
+  }, [rg])
+  const d = s.data
+  if (!d?.list.length) return null // é um complemento: sem dados ou com erro, a página do álbum segue sem ele
+  return <>
+    <h2>Mais de {d.c.name}</h2>
+    <HitGrid hits={d.list} />
+    <p className="more"><a className="u" href={artistHref(d.c.mbid, d.c.name)}>ver a discografia completa</a></p>
+  </>
 }
 
 function Similar({ mbid }: { mbid: string }) {
@@ -138,6 +153,7 @@ function Discography({ mbid }: { mbid: string }) {
   const [goal, setGoal] = useState(300) // até 3 consultas automáticas; o resto sob pedido
   const [err, setErr] = useState('')
   const [kind, setKind] = useState('')
+  const [newest, setNewest] = useState(true)
   const [shown, setShown] = useState(18)
   const loading = !err && (next === 0 || (next < total && next < goal))
   useEffect(() => {
@@ -151,11 +167,13 @@ function Discography({ mbid }: { mbid: string }) {
   }, [mbid, next, loading])
   const kinds = KINDS.filter(k => list.some(r => r.type === k))
   const cur = kinds.includes(kind) ? kind : kinds[0]
-  const items = list.filter(r => r.type === cur).sort((a, b) => (b.date || '').localeCompare(a.date || ''))
+  // sem data fica sempre no fim, em qualquer ordem
+  const items = list.filter(r => r.type === cur).sort((a, b) => !a.date || !b.date ? Number(!a.date) - Number(!b.date) : (newest ? -1 : 1) * a.date.localeCompare(b.date))
   return <>
     <h2>Discografia {total > 0 && <span>({Math.min(list.length, total)} de {total})</span>}</h2>
     {!!kinds.length && <div className="filters">{kinds.map(k =>
-      <button key={k} className={cur === k ? 'on' : ''} onClick={() => { setKind(k); setShown(18) }}>{k} ({list.filter(r => r.type === k).length})</button>)}</div>}
+      <button key={k} className={cur === k ? 'on' : ''} onClick={() => { setKind(k); setShown(18) }}>{k} ({list.filter(r => r.type === k).length})</button>)}
+      <button className="ghost" onClick={() => setNewest(n => !n)}>{newest ? 'mais antigos primeiro' : 'mais recentes primeiro'}</button></div>}
     <HitGrid hits={items.slice(0, shown)} />
     {loading && <p className="dim">Buscando no MusicBrainz...</p>}
     {err && <p className="err">{err} <button onClick={() => setErr('')}>tentar de novo</button></p>}

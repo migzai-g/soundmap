@@ -109,7 +109,7 @@ export function cached<T>(key: string, fn: () => Promise<T>): Promise<T> {
 }
 export interface Hit { mbid: string; title: string; artist: string; year?: string }
 export interface Details extends Hit { genres: string[]; tracks: Track[] }
-const toHit = (g: any): Hit => ({
+export const toHit = (g: any): Hit => ({
   mbid: g.id, title: g.title,
   artist: (g['artist-credit'] || []).map((c: any) => c.name + (c.joinphrase || '')).join('') || 'Artista desconhecido',
   year: (g['first-release-date'] || '').slice(0, 4) || undefined,
@@ -368,7 +368,7 @@ export async function albumsInfo(ids: string[]): Promise<Hit[]> {
   }
   return ids.map(id => res.get(id)).filter((h): h is Hit => !!h)
 }
-async function plays(ids: string[]): Promise<Record<string, number>> {
+export async function plays(ids: string[]): Promise<Record<string, number>> {
   const out: Record<string, number> = {}
   for (let i = 0; i < ids.length; i += 25) {
     try {
