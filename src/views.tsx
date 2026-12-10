@@ -1,23 +1,19 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { search, searchCached, details, prefetchDetails, normQuery, isAbort, fmt, listenLinks, type Hit, type Details } from './api'
-import { related, similarAlbums, byGenre, outsideComfort, profile, knownFilter, pick, type Rec, type Related, type Group } from './recommend'
 import { useAlbums, add, find, setStatus, patch, remove, move, renameTag, cleanTag, exportJson, importJson, type Status, type Album } from './store'
-import { Cover, Meta, Grid, SecHead, LABEL, fmtDate, artistHref } from './ui'
+import { Cover, Meta, Grid, SecHead, LABEL, fmtDate } from './ui'
 import { listenRows } from './stats'
-import { ArtistMatches, Credits, TokenBox } from './artist'
+import { ArtistMatches, Credits, MoreByArtist } from './artist'
 import { Personal } from './personal'
 import { Starter } from './onboarding'
 import { Welcome } from './gostos'
 import { usePrefs } from './prefs'
+import { SearchField } from './suggest'
+import { ListMenu, ensureInLibrary } from './save'
 
-function SearchBox({ initial = '' }: { initial?: string }) {
-  const [v, setV] = useState(initial)
-  return (
-    <form className="sbox" onSubmit={e => { e.preventDefault(); if (v.trim()) location.hash = '/search?q=' + encodeURIComponent(v.trim()) }}>
-      <input value={v} onChange={e => setV(e.target.value)} placeholder="álbum ou artista" aria-label="Buscar álbum ou artista" />
-      <button>buscar</button>
-    </form>
-  )
+function SearchBox() {
+  const [v, setV] = useState('')
+  return <SearchField value={v} onChange={setV} onSubmit={t => { if (normQuery(t)) location.hash = '/search?q=' + encodeURIComponent(normQuery(t)) }} />
 }
 export function Home() {
   const all = useAlbums()
@@ -69,16 +65,13 @@ export function Home() {
   )
 }
 
-export function HitGrid({ hits }: { hits: (Hit & { why?: string })[] }) {
+// onDismiss: quando existe (nas recomendações), cada capa ganha "dispensar": o álbum não volta a ser recomendado.
+export function HitGrid({ hits, onDismiss }: { hits: (Hit & { why?: string })[]; onDismiss?: (h: Hit) => void }) {
   useAlbums()
   const [busy, setBusy] = useState<string | null>(null)
   async function addHit(h: Hit, s: Status) {
     setBusy(h.mbid)
-    try {
-      let d: Partial<Details> = {}
-      try { d = await details(h.mbid) } catch { /* adiciona com dados básicos; detalhes carregam na página do álbum */ }
-      add({ mbid: h.mbid, title: h.title, artist: h.artist, year: h.year, genres: d.genres || [], tracks: d.tracks || [] }, s)
-    } finally { setBusy(null) }
+    try { await ensureInLibrary(h, s) } finally { setBusy(null) }
   }
   return <div className="grid">{hits.map(h => {
     const own = find(h.mbid)
@@ -86,21 +79,38 @@ export function HitGrid({ hits }: { hits: (Hit & { why?: string })[] }) {
       <div key={h.mbid} className="item">
         <a href={'#/album/' + h.mbid} aria-label={h.title}><Cover {...h} /></a><Meta a={h} />
         {h.why && <span className="why">{h.why}</span>}
-        {own ? <span className="tag">{LABEL[own.status]}</span> : busy === h.mbid ? <span className="dim">importando...</span> :
-          <div className="acts" onPointerEnter={e => { const x = prefetchDetails(h.mbid); e.currentTarget.addEventListener('pointerleave', x, { once: true }) }}
-            onFocus={e => { const x = prefetchDetails(h.mbid); e.currentTarget.addEventListener('focusout', x, { once: true }) }}><button onClick={() => addHit(h, 'want')}>quero ouvir</button><button onClick={() => addHit(h, 'listened')}>já ouvi</button></div>}
+        <div className="itemacts">
+          {own ? <span className="tag">{LABEL[own.status]}</span> : busy === h.mbid ? <span className="dim">importando...</span> :
+            <div className="acts" onPointerEnter={e => { const x = prefetchDetails(h.mbid); e.currentTarget.addEventListener('pointerleave', x, { once: true }) }}
+              onFocus={e => { const x = prefetchDetails(h.mbid); e.currentTarget.addEventListener('focusout', x, { once: true }) }}><button onClick={() => addHit(h, 'want')}>quero ouvir</button><button onClick={() => addHit(h, 'listened')}>já ouvi</button></div>}
+          <div className="acts quiet">
+            <ListMenu hit={h} />
+            {onDismiss && !own && <button className="ghost" title="Não recomendar este álbum de novo" onClick={() => onDismiss(h)}>dispensar</button>}
+          </div>
+        </div>
       </div>
     )
   })}</div>
 }
 
-const MIN_Q = 2, DEBOUNCE = 400
+// Álbuns da biblioteca que combinam com o texto: aparecem na hora, sem esperar a rede.
+function LibraryMatches({ q }: { q: string }) {
+  const all = useAlbums()
+  const t = q.toLowerCase()
+  const hits = all.filter(a => `${a.title} ${a.artist}`.toLowerCase().includes(t)).slice(0, 6)
+  if (!hits.length) return null
+  return <><h2>Na biblioteca</h2><ul className="rel">{hits.map(a => <li key={a.mbid}><a href={'#/album/' + a.mbid}>{a.title}<span>{a.artist} · {LABEL[a.status]}</span></a></li>)}</ul></>
+}
+
+const MIN_Q = 2, DEBOUNCE = 300
 // Busca ao digitar: espera o usuário parar (DEBOUNCE), cancela a consulta anterior que ainda estava na fila e atualiza o
-// endereço sem criar entradas no histórico. Enter busca na hora. Resultados já em cache aparecem sem esperar.
+// endereço sem criar entradas no histórico. Enter busca na hora. Resultados já em cache aparecem sem esperar; enquanto os
+// novos não chegam, os anteriores ficam na tela, apagados, em vez de sumir.
 export function Search({ q }: { q: string }) {
   const [v, setV] = useState(q)
   const [cur, setCur] = useState(normQuery(q))
   const [hits, setHits] = useState<Hit[] | null>(null)
+  const [loading, setLoading] = useState(false)
   const [err, setErr] = useState('')
   function commit(text: string) {
     const n = normQuery(text)
@@ -116,80 +126,27 @@ export function Search({ q }: { q: string }) {
   }, [v])
   useEffect(() => {
     setErr('')
-    if (cur.length < MIN_Q) { setHits(null); return }
+    if (cur.length < MIN_Q) { setHits(null); setLoading(false); return }
     const c = searchCached(cur)
-    if (c) { setHits(c); return }
-    setHits(null)
+    if (c) { setHits(c); setLoading(false); return }
+    setLoading(true)
     const ac = new AbortController()
-    search(cur, ac.signal).then(r => !ac.signal.aborted && setHits(r), e => { if (!ac.signal.aborted && !isAbort(e)) setErr(e.message) })
+    search(cur, ac.signal).then(r => { if (!ac.signal.aborted) { setHits(r); setLoading(false) } },
+      e => { if (!ac.signal.aborted && !isAbort(e)) { setHits(null); setLoading(false); setErr(e.message) } })
     return () => ac.abort()
   }, [cur])
   const waiting = normQuery(v) !== cur && normQuery(v).length >= MIN_Q
   return (
     <>
-      <form className="sbox" role="search" onSubmit={e => { e.preventDefault(); commit(v) }}>
-        <input value={v} onChange={e => setV(e.target.value)} placeholder="álbum ou artista" aria-label="Buscar álbum ou artista" autoFocus={!q} type="search" />
-        <button>buscar</button>
-      </form>
+      <SearchField value={v} onChange={setV} onSubmit={commit} suggest={false} autoFocus={!q} />
       {cur.length < MIN_Q && <p className="empty">{v.trim() ? `Digite pelo menos ${MIN_Q} letras.` : 'Digite o nome de um álbum ou artista.'}</p>}
+      {cur.length >= MIN_Q && <LibraryMatches q={cur} />}
       {cur.length >= MIN_Q && <ArtistMatches q={cur} />}
-      {cur.length >= MIN_Q && !hits && !err && <p className="dim">Buscando no MusicBrainz...</p>}
+      {cur.length >= MIN_Q && !hits && !err && <p className="dim" role="status">Buscando no MusicBrainz...</p>}
       {err && <p className="err">{err}</p>}
-      {hits && !hits.length && <p className="empty">Nenhum álbum encontrado para "{cur}".</p>}
-      {hits && <div className={waiting ? 'stale' : ''}><HitGrid hits={hits} /></div>}
-    </>
-  )
-}
-
-type K = 'related' | 'similar' | 'genre' | 'outside'
-interface R { related?: Related[]; similar?: Rec[]; genre?: Group[]; outside?: Rec[]; err: Partial<Record<K, string>> }
-
-export function Discover() {
-  const lib = useAlbums()
-  const known = useMemo(() => knownFilter(lib), [lib])
-  const snap = useRef(lib) // recomendações partem da biblioteca ao abrir a página; adicionar um álbum só o remove da lista
-  const [r, setR] = useState<R>({ err: {} })
-  useEffect(() => {
-    if (!snap.current.length) return
-    let live = true
-    const put = (p: Partial<R>) => live && setR(x => ({ ...x, ...p, err: { ...x.err, ...p.err } }))
-    const fail = (k: K) => (e: unknown) => put({ err: { [k]: e instanceof Error ? e.message : 'Erro inesperado.' } })
-    ;(async () => {
-      const p = profile(snap.current)
-      let rel: Related[] | null = null
-      try { rel = await related(p); put({ related: rel.slice(0, 12) }) } catch (e) { (['related', 'similar', 'outside'] as K[]).forEach(k => fail(k)(e)) }
-      if (rel) await similarAlbums(rel).then(v => put({ similar: v }), fail('similar'))
-      await byGenre(p).then(v => put({ genre: v }), fail('genre'))
-      if (rel) await outsideComfort(rel, p).then(v => put({ outside: v }), fail('outside'))
-    })()
-    return () => { live = false }
-  }, [])
-  if (!lib.length) return <><h1>Descobrir</h1><p className="empty">Adicione álbuns à biblioteca para receber recomendações.</p></>
-  const used = new Set<string>()
-  const similar = r.similar && pick(r.similar, known, used, 2, 12)
-  const genre = r.genre?.map(g => ({ title: g.title, albums: pick(g.albums, known, used, 2, 6) }))
-  const outside = r.outside && pick(r.outside, known, used, 2, 8)
-  const Wait = ({ k, v }: { k: K; v: unknown }) => r.err[k] ? <p className="err">{r.err[k]}</p> : v ? null : <p className="dim">Buscando...</p>
-  return (
-    <>
-      <h1>Descobrir</h1>
-      <p className="dim">Baseado nos seus álbuns, artistas e gêneros. Fontes: ListenBrainz e MusicBrainz. Nada que já está na biblioteca ou em quero ouvir aparece aqui.</p>
-      <TokenBox show={Object.values(r.err).some(e => /token/.test(e || ''))} />
-      <h2>Artistas relacionados</h2>
-      <Wait k="related" v={r.related} />
-      {r.related && !r.related.length && <p className="empty">O ListenBrainz não tem artistas similares para os seus artistas.</p>}
-      {!!r.related?.length && <ul className="rel">{r.related.map(a =>
-        <li key={a.mbid}><a href={artistHref(a.mbid, a.name)}>{a.name}<span>parecido com {a.via.slice(0, 2).join(' e ')}</span></a></li>)}</ul>}
-      <h2>Álbuns semelhantes</h2>
-      <Wait k="similar" v={similar} />
-      {similar && (similar.length ? <HitGrid hits={similar} /> : <p className="empty">Nenhum álbum novo encontrado.</p>)}
-      <h2>Por gênero</h2>
-      <Wait k="genre" v={genre} />
-      {genre && !genre.length && <p className="empty">Seus álbuns ainda não têm gêneros cadastrados no MusicBrainz.</p>}
-      {genre?.map(g => g.albums.length > 0 && <div key={g.title}><h3 className="sub">{g.title}</h3><HitGrid hits={g.albums} /></div>)}
-      <h2>Fora da sua zona de conforto</h2>
-      <Wait k="outside" v={outside} />
-      {outside && (outside.length ? <HitGrid hits={outside} /> : <p className="empty">Nenhum artista próximo ao seu gosto com gêneros novos foi encontrado.</p>)}
+      {hits && !hits.length && !loading && <p className="empty">Nenhum álbum encontrado para "{cur}".</p>}
+      {hits && !!hits.length && <h2>Álbuns</h2>}
+      {hits && <div className={waiting || loading ? 'stale' : ''}><HitGrid hits={hits} /></div>}
     </>
   )
 }
@@ -269,6 +226,7 @@ export function AlbumPage({ mbid }: { mbid: string }) {
   const idOf = (t: { n: number; title: string; id?: string }) => t.id
     || (d?.tracks.find(x => x.n === t.n && x.title === t.title) || d?.tracks.find(x => x.title === t.title))?.id
   return (
+    <>
     <article className="album">
       <Cover mbid={mbid} title={a.title} artist={a.artist} size={500} />
       <div className="ainfo">
@@ -284,6 +242,7 @@ export function AlbumPage({ mbid }: { mbid: string }) {
           <div className="acts">
             <button onClick={() => add({ mbid, title: a.title, artist: a.artist, year: a.year, genres, tracks }, 'want')}>quero ouvir</button>
             <button onClick={() => add({ mbid, title: a.title, artist: a.artist, year: a.year, genres, tracks }, 'listened')}>já ouvi</button>
+            <ListMenu hit={{ mbid, title: a.title, artist: a.artist, year: a.year }} />
           </div>
         )}
         {own?.listenedOn && <p className="dim">Última audição em {fmtDate(own.listenedOn)}.</p>}
@@ -296,5 +255,7 @@ export function AlbumPage({ mbid }: { mbid: string }) {
           : !err && needs ? <p className="dim">Buscando faixas...</p> : <p className="empty">Tracklist indisponível no MusicBrainz.</p>}
       </div>
     </article>
+    <MoreByArtist rg={mbid} />
+    </>
   )
 }

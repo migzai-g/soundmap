@@ -93,16 +93,21 @@ const kindOf = (g: any) => {
   if (sec.length) return 'outros'
   return ({ Album: 'álbuns', EP: 'EPs', Single: 'singles' } as Record<string, string>)[g['primary-type']] || 'outros'
 }
+const toRelease = (g: any): Release => ({
+  mbid: g.id, title: g.title, artist: creditText(g['artist-credit']), type: kindOf(g),
+  date: g['first-release-date'] || '', year: (g['first-release-date'] || '').slice(0, 4) || undefined,
+})
 // Uma página de 100 itens. "website-default" esconde o que só existe como bootleg ou promo, como no site do MusicBrainz.
 export const discography = (artist: string, offset: number) => cached<{ total: number; list: Release[] }>(`dg:${artist}:${offset}`, async () => {
   const j = await mb(`/release-group?artist=${artist}&inc=artist-credits&release-group-status=website-default&limit=100&offset=${offset}`)
-  return {
-    total: j['release-group-count'] || 0,
-    list: (j['release-groups'] || []).map((g: any) => ({
-      mbid: g.id, title: g.title, artist: creditText(g['artist-credit']), type: kindOf(g),
-      date: g['first-release-date'] || '', year: (g['first-release-date'] || '').slice(0, 4) || undefined,
-    })),
-  }
+  return { total: j['release-group-count'] || 0, list: (j['release-groups'] || []).map(toRelease) }
+})
+// Álbuns de estúdio e EPs do artista, do mais novo para o mais antigo (sem singles, ao vivo e coletâneas). Uma consulta só:
+// serve para mostrar "mais do artista" sem carregar a discografia inteira.
+export const mainReleases = (artist: string) => cached<Release[]>('mr:' + artist, async () => {
+  const j = await mb(`/release-group?artist=${artist}&type=album%7Cep&inc=artist-credits&release-group-status=website-default&limit=100`)
+  return (j['release-groups'] || []).map(toRelease).filter((r: Release) => r.type === 'álbuns' || r.type === 'EPs')
+    .sort((a: Release, b: Release) => b.date.localeCompare(a.date))
 })
 
 // ---------- Músicas populares (ListenBrainz) ----------

@@ -4,7 +4,9 @@ Biblioteca pessoal de discos e exploração musical no navegador, feita com Reac
 
 ## Funcionalidades
 
-- Busca de álbuns e artistas
+- Busca de álbuns e artistas, com sugestões enquanto você digita (biblioteca na hora, depois artistas e álbuns do MusicBrainz)
+- Descobrir (`#/discover`): artistas para conhecer, álbuns parecidos, lançamentos recentes, populares por gênero, descobertas ao acaso e artistas fora da sua zona de conforto, a partir da biblioteca e dos gêneros escolhidos. O que já foi mostrado desce na ordem e os menos conhecidos têm preferência; cada álbum pode ser dispensado (a lista de vistos e dispensados fica só neste navegador, por conta)
+- Qualquer capa pode ir para "quero ouvir" ou para uma coleção, de onde estiver (busca, descobrir, discografia)
 - Biblioteca com os estados "quero ouvir", "ouvindo" e "ouvido"
 - Notas, avaliações, tags, coleções e fila de audição
 - Histórico e estatísticas das audições
