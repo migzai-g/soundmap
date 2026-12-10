@@ -8,6 +8,8 @@ import { ArtistPage, TrackPage, ByAlbum } from './artist'
 import { History, Stats, Collections, CollectionPage } from './personal'
 import { Profile } from './profile'
 import { Friends } from './friends'
+import { Users } from './users'
+import { useMe } from './me'
 import { Feed } from './feed'
 import { UserPage } from './userpage'
 import { PublicPage } from './publicpage'
@@ -32,7 +34,7 @@ const GROUPS: Group[] = [
     sub: [['/library', 'álbuns'], ['/want', 'quero ouvir'], ['/collections', 'coleções'], ['/import', 'importar']] },
   { to: '/search', label: 'explorar', own: ['/search', '/discover', '/generos'], sub: [['/search', 'buscar'], ['/discover', 'descobrir'], ['/generos', 'gêneros']] },
   { to: '/history', label: 'audições', own: ['/history', '/stats'], sub: [['/history', 'histórico'], ['/stats', 'estatísticas']] },
-  { to: '/feed', label: 'amigos', own: ['/feed', '/friends', '/u/'], sub: [['/feed', 'ouvindo agora'], ['/friends', 'pessoas']] },
+  { to: '/feed', label: 'pessoas', own: ['/feed', '/friends', '/users', '/u/'], sub: [['/feed', 'ouvindo agora'], ['/users', 'todo mundo'], ['/friends', 'meus amigos']] },
 ]
 const inGroup = (g: Group, path: string) => g.own.some(o => (o.endsWith('/') && o !== '/' ? path.startsWith(o) : path === o))
 function Shell() {
@@ -56,6 +58,7 @@ function Shell() {
   else if (path === '/want') page = <Want />
   else if (path === '/profile') page = <Profile />
   else if (path === '/friends') page = <Friends />
+  else if (path === '/users') page = <Users />
   else if (path === '/feed') page = <Feed />
   else if (path === '/import') page = <ImportPage />
   else if (path.startsWith('/u/')) page = <UserPage key={path} username={decodeURIComponent(path.slice(3))} />
@@ -78,11 +81,12 @@ function Shell() {
 function Account() {
   const { user } = useAuth()
   const m = useStoreMeta()
+  const me = useMe(user?.id)
   const st = m.sync === 'error' || m.offline ? `sem sincronizar${m.pending ? ` (${m.pending})` : ''}` : m.sync === 'saving' ? 'salvando...' : 'salvo'
   return (
     <div className="account">
       <span className={'sync' + (m.sync === 'error' || m.offline ? ' bad' : '')} role="status" aria-live="polite">{st}</span>
-      <span className="dim who" title={user?.email}>{user?.email}</span>
+      {me && <a href={'#/u/' + me.username} className="dim who" title={'@' + me.username}>{me.display_name}</a>}
       <a href="#/profile" className="u">perfil</a>
       <button className="ghost" onClick={() => void signOut()}>sair</button>
     </div>
@@ -91,6 +95,7 @@ function Account() {
 
 function LegacyBanner() {
   const { user } = useAuth()
+  const me = useMe(user?.id)
   const m = useStoreMeta()
   const [n, setN] = useState(0)
   const info = useMemo(() => (m.ready && !m.offline ? legacyInfo() : null), [m.ready, m.offline, user?.id, n])
@@ -98,9 +103,9 @@ function LegacyBanner() {
   const parts = [`${info.albums} ${info.albums === 1 ? 'álbum' : 'álbuns'}`, info.collections ? `${info.collections} ${info.collections === 1 ? 'coleção' : 'coleções'}` : ''].filter(Boolean).join(' e ')
   return (
     <div className="banner" role="region" aria-label="Dados antigos">
-      <span>Encontramos {parts} salvos neste navegador antes das contas. Importar para a conta <b>{user?.email}</b>?</span>
+      <span>Tem {parts} salvos neste navegador de antes das contas. Quer trazer {me ? <>pra conta de <b>{me.display_name}</b></> : 'pra sua conta'}?</span>
       <span className="acts">
-        <button className="on" onClick={() => { const r = importLegacy(); if (r) alert(`${r.albums} álbuns${r.collections ? ` e ${r.collections} coleções` : ''} importados para a sua conta. Os dados antigos continuam neste navegador como backup.`); setN(x => x + 1) }}>importar</button>
+        <button className="on" onClick={() => { const r = importLegacy(); if (r) alert(`${r.albums} álbuns${r.collections ? ` e ${r.collections} coleções` : ''} importados. O que estava no navegador continua lá como backup.`); setN(x => x + 1) }}>importar</button>
         <button className="ghost" onClick={() => { dismissLegacy(); setN(x => x + 1) }}>agora não</button>
       </span>
     </div>

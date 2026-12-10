@@ -3,6 +3,7 @@ import { supabase } from './supabase'
 import { useAuth } from './auth'
 import { LookEditor } from './look'
 import { WebPublic } from './webpublic'
+import { setMe } from './me'
 
 type Vis = 'private' | 'friends' | 'public'
 export interface ProfileRow {
@@ -46,6 +47,7 @@ export function Profile() {
       if (!live) return
       if (error) setErr(explain(error))
       setSaved((data as ProfileRow | null) ?? null); setF((data as ProfileRow | null) ?? null); setLoading(false)
+      if (data) setMe(id, { display_name: (data as ProfileRow).display_name, username: (data as ProfileRow).username })
     })
     return () => { live = false }
   }, [id, tick])
@@ -68,7 +70,7 @@ export function Profile() {
         .update({ username, display_name: name, bio: f.bio, is_public: f.is_public, library_visibility: f.library_visibility })
         .eq('user_id', id).select(COLS).single()
       if (error) setErr(explain(error))
-      else { setSaved(data as ProfileRow); setF(data as ProfileRow); setOk('Perfil salvo.') }
+      else { const d = data as ProfileRow; setSaved(d); setF(d); setMe(id, { display_name: d.display_name, username: d.username }); setOk('Perfil salvo.') }
     } catch (x: any) { setErr(explain(x)) } finally { setBusy(false) }
   }
 
@@ -110,7 +112,7 @@ export function Profile() {
   if (!f || !saved) return (
     <div>
       <h1>Perfil</h1>
-      <p className="err" role="alert">{err || 'Seu perfil ainda não foi criado. Confira se a migration 0002 foi aplicada no Supabase.'}</p>
+      <p className="err" role="alert">{err || 'Seu perfil ainda não existe. Confere se a migration 0002 rodou no Supabase.'}</p>
       <button onClick={() => setTick(t => t + 1)}>tentar de novo</button>
     </div>
   )
@@ -118,7 +120,7 @@ export function Profile() {
   return (
     <div>
       <h1>Perfil</h1>
-      <p className="dim">É o que outras pessoas veem de você. Suas notas nunca são compartilhadas.</p>
+      <p className="dim">É isso que os outros veem. Suas notas ficam só com você.</p>
       <div className="pf">
         <div className="pf-avatar">
           <div className="photo">{url ? <img src={url} alt={`Foto de ${saved.display_name}`} /> : <span aria-hidden="true">{(saved.display_name || saved.username).charAt(0).toUpperCase()}</span>}</div>
@@ -135,7 +137,7 @@ export function Profile() {
         <form onSubmit={submit} noValidate>
           <label>username
             <input value={f.username} onChange={e => set({ username: e.target.value.toLowerCase() })} maxLength={20} autoComplete="off" autoCapitalize="none" spellCheck={false} />
-            <span className="dim small">3 a 20 caracteres: letras minúsculas, números e _. Amigos te encontram por ele.</span>
+            <span className="dim small">3 a 20 caracteres: minúsculas, números e _. É por ele que te acham.</span>
           </label>
           <label>nome de exibição
             <input value={f.display_name} onChange={e => set({ display_name: e.target.value })} maxLength={50} />
@@ -147,7 +149,7 @@ export function Profile() {
           <label className="chk">
             <input type="checkbox" checked={f.is_public}
               onChange={e => set({ is_public: e.target.checked, library_visibility: !e.target.checked && f.library_visibility === 'public' ? 'friends' : f.library_visibility })} />
-            perfil público (nome, bio e foto visíveis para qualquer usuário logado)
+            perfil público (nome, bio e foto aparecem pra qualquer um que esteja logado)
           </label>
           <fieldset>
             <legend>quem pode ver minha biblioteca</legend>
@@ -160,7 +162,7 @@ export function Profile() {
                 </label>
               )
             })}
-            <span className="dim small">Amigos veem álbuns, avaliações e coleções. Notas, tags e histórico de audições ficam só com você.</span>
+            <span className="dim small">Quem pode ver vê álbuns, notas de 1 a 5 e coleções. Suas anotações, tags e histórico de audições não saem daqui.</span>
           </fieldset>
           {err && <p className="err" role="alert">{err}</p>}
           {ok && <p className="ok" role="status">{ok}</p>}

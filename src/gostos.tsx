@@ -19,13 +19,13 @@ export function Welcome() {
   return (
     <section className="hero welcome">
       <h1>Do que você gosta?</h1>
-      <p className="dim">Escolha quantos gêneros quiser. Em seguida você vê álbuns e artistas desses gêneros para adicionar à biblioteca. Dá para mudar depois, em explorar, gêneros.</p>
+      <p className="dim">Marca quantos quiser. Depois aparecem álbuns e artistas desses gêneros pra você adicionar. Dá pra mudar depois em explorar, gêneros.</p>
       <Picker value={sel} onChange={setSel} />
       <div className="acts start-acts">
         <button className="on" disabled={!sel.length} onClick={() => { saveGenres(sel); location.hash = '/generos' }}>continuar{sel.length > 0 && ` (${sel.length})`}</button>
         <button className="ghost" onClick={skipGenres}>pular</button>
       </div>
-      <p className="dim small">Prefere trazer o que já ouve? <a href="#/import" className="u">Importe um CSV</a> do Last.fm, Spotify ou Discogs.</p>
+      <p className="dim small">Prefere trazer o que já ouve? <a href="#/import" className="u">Importa um CSV</a> do Last.fm, Spotify ou Discogs.</p>
     </section>
   )
 }
@@ -65,9 +65,9 @@ export function Genres() {
   return (
     <>
       <h1>Gêneros</h1>
-      <p className="dim">Seus gêneros ficam salvos neste navegador. Toque para marcar ou desmarcar.</p>
+      <p className="dim">Os gêneros ficam salvos neste navegador. Toca pra marcar ou desmarcar.</p>
       <Picker value={p.genres} onChange={saveGenres} />
-      {!p.genres.length && <p className="empty">Marque ao menos um gênero para ver álbuns e artistas.</p>}
+      {!p.genres.length && <p className="empty">Marca pelo menos um gênero pra aparecer alguma coisa.</p>}
       {active && <>
         <div className="tabs" role="group" aria-label="Gênero em exibição">
           {p.genres.map(g => <button key={g} className={g === active ? 'on' : ''} aria-pressed={g === active} onClick={() => setCur(g)}>{genreLabel(g)}</button>)}

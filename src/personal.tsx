@@ -15,7 +15,7 @@ function Notes({ a }: { a: Album }) {
   useEffect(() => { if (!dirty.current) return; const t = setTimeout(flush, 600); return () => clearTimeout(t) }, [v])
   useEffect(() => flush, []) // salva ao sair da página
   return <textarea className="notes" rows={6} value={v} aria-label="Notas e pensamentos sobre o álbum"
-    placeholder="O que você achou? Faixas favoritas, lembranças, o que ouvir de novo..."
+    placeholder="o que achou? faixa favorita, lembrança, se volta a ouvir..."
     onChange={e => { dirty.current = true; setV(e.target.value) }} onBlur={flush} />
 }
 
@@ -82,7 +82,7 @@ export function History() {
   return (
     <>
       <h1>Histórico</h1>
-      <p className="dim">Cada audição concluída que você registrou, da mais recente para a mais antiga. Datas e remoções ficam na página de cada álbum.</p>
+      <p className="dim">Tudo que você registrou como ouvido, do mais recente pro mais antigo. Pra mexer na data ou apagar, abre o álbum.</p>
       <h2>Registrar audição de hoje</h2>
       <AlbumPicker placeholder="buscar na biblioteca" onPick={a => addListen(a.mbid)} />
       {!rows.length && <p className="empty">Nenhuma audição registrada ainda.</p>}
@@ -130,8 +130,8 @@ export function Stats() {
   return (
     <>
       <h1>Estatísticas</h1>
-      <p className="dim">Tudo calculado a partir da sua biblioteca e das audições que você registrou, neste navegador.</p>
-      {!all.length && <p className="empty">Adicione álbuns e registre audições para ver seus números.</p>}
+      <p className="dim">Tudo calculado em cima da sua biblioteca e das audições que você registrou.</p>
+      {!all.length && <p className="empty">Adiciona uns álbuns e registra audições pra ter número aqui.</p>}
       {!!all.length && <>
         <h2>Biblioteca</h2>
         <dl className="tiles">
@@ -139,7 +139,7 @@ export function Stats() {
           <Tile k="nota média" v={s.avgRating ? `${s.avgRating.toFixed(1).replace('.', ',')} (${s.rated})` : 'sem notas'} />
         </dl>
         <h2>Audições</h2>
-        {!s.years.length ? <p className="empty">Nenhuma audição registrada ainda. Marque um álbum como ouvido ou registre uma audição na página dele.</p> : <>
+        {!s.years.length ? <p className="empty">Nenhuma audição ainda. Marca um álbum como ouvido ou registra uma na página dele.</p> : <>
           <div className="filters">
             <button className={!year ? 'on' : ''} onClick={() => setY(null)}>sempre</button>
             {s.years.map(x => <button key={x} className={year === x ? 'on' : ''} onClick={() => setY(x)}>{x}</button>)}
@@ -151,7 +151,7 @@ export function Stats() {
           <h2>{year ? `Audições por mês em ${year}` : 'Audições por ano'}</h2>
           <Columns items={s.timeline} />
           <h2>Álbuns mais explorados</h2>
-          <p className="dim">Os álbuns que você mais revisitou: quantas audições cada um tem{year ? ` em ${year}` : ''}.</p>
+          <p className="dim">Os que você mais voltou a ouvir: audições por álbum{year ? ` em ${year}` : ''}.</p>
           <Explore list={s.explored} />
           <div className="two">
             <div><h2>Gêneros mais ouvidos</h2>{s.genres.length ? <Bars items={s.genres} /> : <p className="empty">Sem gêneros cadastrados.</p>}</div>
@@ -172,7 +172,7 @@ export function Collections() {
   return (
     <>
       <h1>Coleções</h1>
-      <p className="dim">Agrupamentos seus, com a ordem que você quiser: discos de viagem, para dias de chuva, sobre um tema.</p>
+      <p className="dim">Junta discos do jeito que quiser, na ordem que quiser: viagem, dia de chuva, um tema qualquer.</p>
       <form className="inline" onSubmit={e => { e.preventDefault(); if (name.trim()) { location.hash = '/collection/' + createCollection(name); setName('') } }}>
         <input value={name} onChange={e => setName(e.target.value)} placeholder="nome da nova coleção" aria-label="Nome da nova coleção" maxLength={80} />
         <button>criar</button>
@@ -205,7 +205,7 @@ export function CollectionPage({ id }: { id: string }) {
         <button className="ghost" onClick={() => { if (confirm(`Excluir a coleção "${c.name}"? Os álbuns continuam na biblioteca.`)) { deleteCollection(c.id); location.hash = '/collections' } }}>excluir coleção</button>
       </div>
       <AlbumPicker placeholder="adicionar álbum da biblioteca" exclude={c.albums} onPick={a => toggleInCollection(c.id, a.mbid)} />
-      {!albums.length && <p className="empty">Coleção vazia. Adicione álbuns acima ou pela página de cada álbum.</p>}
+      {!albums.length && <p className="empty">Coleção vazia. Adiciona álbuns aí em cima ou pela página do álbum.</p>}
       <ol className="queue">{albums.map((a, i) =>
         <li key={a.mbid}>
           <a href={'#/album/' + a.mbid} className="qcover"><Cover {...a} /></a>

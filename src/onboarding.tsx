@@ -35,7 +35,7 @@ export function Starter({ onClose }: { onClose?: () => void }) {
   return (
     <section className="start">
       <h2>comece por aqui</h2>
-      <p className="dim">Dez discos que muita gente considera essenciais. Marque o que você já ouviu ou quer ouvir, e sua biblioteca já nasce com algo.</p>
+      <p className="dim">Dez discos que quase todo mundo cita. Marca os que você já ouviu ou quer ouvir e a biblioteca já começa com alguma coisa.</p>
       {hits.length > 0 && <HitGrid hits={hits} />}
       {state === 'loading' && <p className="dim">Buscando no MusicBrainz... {hits.length}/{STARTER.length}</p>}
       {state === 'error' && <p className="err">Não foi possível carregar as sugestões agora. Use a busca acima ou importe um CSV.</p>}
@@ -100,7 +100,7 @@ export function ImportCsv() {
 
   return (
     <section className="import">
-      <p className="dim small">Aceita o CSV exportado do Last.fm (colunas artist e album), do Spotify (como o do Exportify: Album Name e Artist Name(s)) ou do Discogs (coleção: Artist e Title). Os álbuns são agrupados e os mais ouvidos vêm primeiro.</p>
+      <p className="dim small">Serve o CSV exportado do Last.fm (colunas artist e album), do Spotify (como o do Exportify: Album Name e Artist Name(s)) ou do Discogs (coleção: Artist e Title). Os álbuns são agrupados e os mais ouvidos vêm primeiro.</p>
       <label className="ghost">escolher arquivo CSV<input type="file" accept=".csv,text/csv,text/plain" hidden disabled={!!run} onChange={e => { void pick(e.target.files?.[0]); e.target.value = '' }} /></label>
       {err && <p className="err">{err}</p>}
       {an && (

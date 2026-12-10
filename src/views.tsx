@@ -32,16 +32,16 @@ export function Home() {
   return (
     <>
       <section className="hero">
-        <h1>Minha biblioteca de discos.</h1>
+        <h1>Meus discos.</h1>
         {all.length === 0
-          ? <p className="dim">Sua biblioteca está vazia. Busque um álbum, escolha entre as sugestões abaixo ou <a href="#/import" className="u">importe o que você já ouve</a> (CSV do Last.fm, Spotify ou Discogs).</p>
+          ? <p className="dim">Ainda não tem nada aqui. Busca um álbum, pega algum das sugestões aí embaixo ou <a href="#/import" className="u">importa o que você já ouve</a> (CSV do Last.fm, Spotify ou Discogs).</p>
           : <p className="dim">{all.length} álbuns: {n('want')} para ouvir, {n('listening')} em andamento, {n('listened')} ouvidos.{plays > 0 && <> {plays} {plays === 1 ? 'audição' : 'audições'} em {year}. <a href="#/stats">ver estatísticas</a></>}</p>}
         <SearchBox />
       </section>
       {now.length > 0 && <section className="sec"><SecHead title="Ouvindo agora" /><Grid list={now} /></section>}
       {intro && <Starter onClose={() => setIntro(false)} />}
       {recent.length > 0 && <section className="sec"><SecHead title="Biblioteca" to="/library" more="ver toda a biblioteca" /><Grid list={recent} className="peek" /></section>}
-      {!intro && recent.length === 0 && <p className="empty">Biblioteca vazia. Busque um álbum acima para começar.</p>}
+      {!intro && recent.length === 0 && <p className="empty">Nada aqui ainda. Busca um álbum lá em cima.</p>}
       {(rows.length > 0 || queue.length > 0) && <div className="pair">
         {rows.length > 0 && <section className="sec"><SecHead title="Atividade recente" to="/history" more="ver histórico" />
           <ol className="lines">{rows.map(r => <li key={r.id}>
@@ -139,7 +139,7 @@ export function Search({ q }: { q: string }) {
   return (
     <>
       <SearchField value={v} onChange={setV} onSubmit={commit} suggest={false} autoFocus={!q} />
-      {cur.length < MIN_Q && <p className="empty">{v.trim() ? `Digite pelo menos ${MIN_Q} letras.` : 'Digite o nome de um álbum ou artista.'}</p>}
+      {cur.length < MIN_Q && <p className="empty">{v.trim() ? `Digite pelo menos ${MIN_Q} letras.` : 'Digita um álbum ou artista.'}</p>}
       {cur.length >= MIN_Q && <LibraryMatches q={cur} />}
       {cur.length >= MIN_Q && <ArtistMatches q={cur} />}
       {cur.length >= MIN_Q && !hits && !err && <p className="dim" role="status">Buscando no MusicBrainz...</p>}
@@ -190,7 +190,7 @@ export function Want() {
   return (
     <>
       <h1>Quero ouvir</h1>
-      {!q.length && <p className="empty">A fila está vazia. Adicione álbuns pela busca.</p>}
+      {!q.length && <p className="empty">Fila vazia. Acha um disco na busca e joga aqui.</p>}
       <ol className="queue">{q.map((a, i) =>
         <li key={a.mbid}>
           <a href={'#/album/' + a.mbid} className="qcover"><Cover {...a} /></a>

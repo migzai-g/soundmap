@@ -76,11 +76,11 @@ export function AuthScreen() {
       } else if (mode === 'signup') {
         const { data, error } = await supabase.auth.signUp({ email: mail, password: pw, options: { emailRedirectTo: redirect() } })
         if (error) setErr(explain(error))
-        else if (!data.session) { setInfo('Enviamos um e-mail para confirmar o cadastro. Abra o link neste mesmo navegador para entrar. Se não chegar, veja a caixa de spam.'); setPw(''); setPw2('') }
+        else if (!data.session) { setInfo('Mandamos um e-mail pra confirmar o cadastro. Abre o link neste mesmo navegador. Se não chegar, olha o spam.'); setPw(''); setPw2('') }
       } else {
         const { error } = await supabase.auth.resetPasswordForEmail(mail, { redirectTo: redirect() })
         if (error) setErr(explain(error))
-        else setInfo('Se este e-mail tiver cadastro, enviamos um link para criar uma nova senha. Abra o link neste mesmo navegador.')
+        else setInfo('Se esse e-mail tiver conta, o link pra nova senha já foi. Abre ele neste mesmo navegador.')
       }
     } catch (x: any) { setErr(explain(x)) } finally { setBusy(false) }
   }
@@ -89,7 +89,7 @@ export function AuthScreen() {
     <div className="auth">
       <a href="#/" className="logo">soundmap</a>
       <h1>{title}</h1>
-      <p className="dim">{mode === 'forgot' ? 'Informe seu e-mail para receber o link de redefinição.' : 'Sua biblioteca, notas, avaliações, coleções e histórico ficam salvos na sua conta.'}</p>
+      <p className="dim">{mode === 'forgot' ? 'Põe o e-mail da conta que a gente manda um link pra criar outra senha.' : 'Seus discos, notas e coleções ficam guardados na conta.'}</p>
       <form onSubmit={submit} noValidate>
         <label>e-mail<input type="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" autoFocus required /></label>
         {mode !== 'forgot' && <label>senha<input type="password" value={pw} onChange={e => setPw(e.target.value)} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={mode === 'signup' ? MIN : undefined} required /></label>}

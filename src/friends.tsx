@@ -107,7 +107,7 @@ export function Friends() {
   return (
     <div>
       <h1>Amigos</h1>
-      <p className="dim">Procure alguém pelo username exato. Quando o pedido for aceito, vocês veem o que cada um deixou compartilhado na biblioteca.</p>
+      <p className="dim">Acha alguém pelo username ou olha <a className="u" href="#/users">todo mundo</a>. Aceitou o pedido, cada um vê o que o outro deixou aberto.</p>
       <form className="sbox" onSubmit={search} noValidate>
         <input value={q} onChange={e => setQ(e.target.value)} placeholder="@username" aria-label="username" autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={21} />
         <button className="on">buscar</button>

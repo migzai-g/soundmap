@@ -42,7 +42,7 @@ export function WebPublic({ uid, username, isPublic, libVis }: { uid: string; us
   return (
     <section className="lk-edit" aria-label="Página aberta sem login">
       <h2>página aberta</h2>
-      <p className="dim">Deixa o seu perfil abrir para qualquer pessoa com o link, mesmo sem conta. É uma escolha à parte do "perfil público", que vale só para quem está logado.</p>
+      <p className="dim">Deixa seu perfil abrir pra qualquer pessoa com o link, mesmo sem conta. É diferente do "perfil público", que só vale pra quem está logado.</p>
       {!w && !err && <p className="dim">Carregando...</p>}
       {w && <>
         <label className="chk">
