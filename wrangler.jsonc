@@ -4,13 +4,3 @@
   "assets": { "directory": "./dist", "not_found_handling": "single-page-application" },
   "previews": {}
 }
-
-{
-  "name": "soundmap",
-  "compatibility_date": "2026-06-01",
-  "assets": {
-    "directory": "./dist",
-    "not_found_handling": "single-page-application"
-  },
-  "previews": {}
-}
