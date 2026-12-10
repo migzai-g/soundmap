@@ -77,11 +77,11 @@ export function Feed() {
   return (
     <div>
       <h1>Amigos ouvindo</h1>
-      <p className="dim">Os discos que as pessoas que você segue andam colocando na biblioteca, só o que cada uma deixou à mostra.</p>
+      <p className="dim">O que seus amigos andam botando na biblioteca. Só aparece o que cada um deixou aberto.</p>
       <div className="acts"><button className="ghost" onClick={() => { setLoading(true); void load() }}>atualizar</button></div>
       {err && <p className="err" role="alert">{err}</p>}
-      {!err && friends === 0 && <p className="empty">Você ainda não tem amigos. <a className="u" href="#/friends">Procure alguém pelo username.</a></p>}
-      {!err && friends > 0 && rows.length === 0 && <p className="empty">Nenhum dos seus amigos compartilha a biblioteca por enquanto.</p>}
+      {!err && friends === 0 && <p className="empty">Sem amigos por aqui ainda. <a className="u" href="#/users">Dá uma olhada em todo mundo</a> ou <a className="u" href="#/friends">procura alguém pelo username.</a></p>}
+      {!err && friends > 0 && rows.length === 0 && <p className="empty">Nenhum amigo seu abriu a biblioteca ainda.</p>}
       {now.length > 0 && <><h2>Ouvindo agora</h2><Items rows={now} who={who} /></>}
       {rest.length > 0 && <><h2>Adicionados recentemente</h2><Items rows={rest} who={who} /></>}
     </div>

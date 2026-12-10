@@ -107,7 +107,7 @@ export function UserPage({ username }: { username: string }) {
   if (!who) return (
     <div>
       <h1>Perfil não encontrado</h1>
-      <p className="dim">Não existe ninguém com o username <b>@{u}</b>, ou o perfil é privado. <a className="u" href="#/friends">Buscar amigos</a></p>
+      <p className="dim">Ninguém com o username <b>@{u}</b>. <a className="u" href="#/users">Ver todo mundo</a></p>
     </div>
   )
   const own = who.user_id === me
@@ -125,7 +125,7 @@ export function UserPage({ username }: { username: string }) {
     else if (rel.requester_id === me) action = <span className="dim">pedido recusado</span>
   }
 
-  const hidden = vis === 'friends' ? `A biblioteca de ${who.display_name} é visível só para amigos.` : 'Esta pessoa não compartilha a biblioteca.'
+  const hidden = vis === 'friends' ? `A biblioteca de ${who.display_name} é só pra amigos.` : 'Essa pessoa não abriu a biblioteca.'
   const shown = tab === 'all' ? albums : albums.filter(a => a.status === tab)
   const byMbid = new Map(albums.map(a => [a.mbid, a]))
   const n = (s: Status) => albums.filter(a => a.status === s).length
@@ -140,7 +140,7 @@ export function UserPage({ username }: { username: string }) {
           <p className="dim">@{who.username}</p>
           {who.bio && <p className="bio">{who.bio}</p>}
           <div className="acts">{action}{mine && <a className="u" href="#/profile">editar meu perfil</a>}{own && <button className="ghost" onClick={() => setAsVisitor(v => !v)}>{asVisitor ? 'voltar à minha visão' : 'ver como visitante'}</button>}</div>
-          {asVisitor && <p className="dim small">Visão de visitante: sem os botões de edição e só com o que a sua configuração de privacidade deixa à mostra.</p>}
+          {asVisitor && <p className="dim small">É assim que os outros te veem: sem botão de editar e só com o que a sua privacidade deixa aparecer.</p>}
         </div>
       </div>
       {look && shared && <Featured look={look} albums={albums} cols={cols} mine={mine} />}

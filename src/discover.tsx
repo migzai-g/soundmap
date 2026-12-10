@@ -115,7 +115,7 @@ export function Discover() {
     markSeen(fresh)
   }, [sig])
 
-  if (!taste) return <><h1>Descobrir</h1><p className="empty">Adicione álbuns à biblioteca ou <a href="#/generos" className="u">escolha seus gêneros</a> para receber recomendações.</p></>
+  if (!taste) return <><h1>Descobrir</h1><p className="empty">Põe uns álbuns na biblioteca ou <a href="#/generos" className="u">escolhe seus gêneros</a> pra ter o que recomendar.</p></>
   const Wait = ({ k, v }: { k: K; v: unknown }) => r.err[k] ? <p className="err">{r.err[k]}</p> : v ? null : <p className="dim" role="status">Buscando...</p>
   const needsToken = Object.values(r.err).some(e => /token/.test(e || ''))
   const dismiss = (h: Hit) => hide(h.mbid)
@@ -130,7 +130,7 @@ export function Discover() {
 
       {p.seeds.length > 0 && <section className="sec">
         <SecHead title="Artistas para conhecer" />
-        <p className="dim note">Parecidos com o que você ouve, com preferência para os nomes menos óbvios.</p>
+        <p className="dim note">Parecidos com o que você ouve, dos menos óbvios pros mais.</p>
         <Wait k="related" v={artists} />
         {artists && !artists.length && <p className="empty">O ListenBrainz não tem artistas similares para os seus artistas.</p>}
         {!!artists?.length && <ul className="rel">{artists.map(a =>
@@ -139,14 +139,14 @@ export function Discover() {
 
       {p.seeds.length > 0 && <section className="sec" ref={forYouRef}>
         <SecHead title="Para você" />
-        <p className="dim note">Discos desses artistas. Os menos tocados e os que você ainda não viu aqui vêm primeiro.</p>
+        <p className="dim note">Discos desses artistas. Os menos tocados e os que ainda não passaram por aqui vêm primeiro.</p>
         <Wait k="similar" v={similar} />
         {similar && (similar.length ? <HitGrid hits={similar} onDismiss={dismiss} /> : <p className="empty">Nenhum álbum novo encontrado.</p>)}
       </section>}
 
       <section className="sec" ref={recentRef}>
         <SecHead title="Lançamentos recentes" />
-        <p className="dim note">Álbuns e EPs dos últimos seis meses, de artistas ligados ao seu gosto.</p>
+        <p className="dim note">Álbuns e EPs dos últimos seis meses de artistas que combinam com você.</p>
         <Wait k="recent" v={recent} />
         {recent && (recent.length ? <HitGrid hits={recent} onDismiss={dismiss} /> : <p className="empty">Nenhum lançamento recente encontrado para o seu gosto.</p>)}
       </section>
@@ -169,11 +169,11 @@ export function Discover() {
             <button disabled={!random && !r.err.random} onClick={() => { upd({ random: undefined, err: { random: undefined } }); setRoll(n => n + 1) }}>sortear de novo</button>
           </div>
         </section>
-      </> : <p className="dim">Os seus álbuns ainda não têm gêneros cadastrados. <a href="#/generos" className="u">Escolha alguns</a> para ver os populares de cada um e descobertas ao acaso.</p>}
+      </> : <p className="dim">Seus álbuns ainda não têm gênero. <a href="#/generos" className="u">Escolhe alguns</a> pra ver os populares de cada um e umas descobertas ao acaso.</p>}
 
       {p.seeds.length > 0 && <section className="sec" ref={outsideRef}>
         <SecHead title="Fora da sua zona de conforto" />
-        <p className="dim note">Artistas ligados ao seu gosto, mas de gêneros que ainda não estão na sua biblioteca.</p>
+        <p className="dim note">Artistas perto do que você curte, mas de gêneros que ainda não estão na biblioteca.</p>
         <Wait k="outside" v={outside} />
         {outside && (outside.length ? <HitGrid hits={outside} onDismiss={dismiss} /> : <p className="empty">Nenhum artista próximo ao seu gosto com gêneros novos foi encontrado.</p>)}
       </section>}
